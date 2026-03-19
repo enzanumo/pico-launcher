@@ -55,6 +55,9 @@ public:
     /// @brief Signals that state.bin should be saved.
     virtual void MarkStateDirty() = 0;
 
+    /// @brief Signals that favorites.bin should be saved.
+    virtual void MarkFavoritesDirty() = 0;
+
     virtual void RequestThemeReload() = 0;
 
     virtual void ShowCheats() = 0;

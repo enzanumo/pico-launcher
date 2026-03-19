@@ -4,6 +4,8 @@
 #include "services/settings/IAppSettingsService.h"
 #include "services/State/AppStateBin.h"
 #include "services/State/AppStateBinSerializer.h"
+#include "services/Favorites/FavoritesService.h"
+#include "services/Favorites/FavoritesBinSerializer.h"
 #include "services/Layout/LayoutService.h"
 #include "bgm/IBgmService.h"
 #include "services/process/IProcess.h"
@@ -189,9 +191,14 @@ private:
     bool _loadedDarkTheme = false;
 
     static constexpr const char* kStateBinPath = "/_pico/extras/state.bin";
+    static constexpr const char* kFavoritesBinPath = "/_pico/extras/favorites.bin";
 
     AppStateBinSerializer _stateBinSerializer;
+    FavoritesBinSerializer _favoritesBinSerializer;
+    FavoritesService _favoritesService;
 
     void LoadAppStateBin();
     void SaveAppStateBinAsync();
+    void LoadFavoritesBin();
+    void SaveFavoritesBinAsync();
 };

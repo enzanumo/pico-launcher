@@ -80,7 +80,8 @@ void DialogPresenter::Update()
             {
                 _useBottomSheetBg = _currentDialog->UseBottomSheetBackground();
                 _scrimTargetBlend = _currentDialog->GetScrimTargetBlend();
-                ApplyBottomSheetBg(_useBottomSheetBg);
+                _pendingApplyBottomSheetBg = true;
+                _pendingBottomSheetBgVisible = _useBottomSheetBg;
 
                 _scrimAnimator.Goto(_scrimTargetBlend, md::sys::motion::duration::short2,
                     &md::sys::motion::easing::linear);
@@ -281,6 +282,12 @@ bool DialogPresenter::HandleTouch(const TouchEvent& event, FocusManager& focusMa
 void DialogPresenter::VBlank()
 {
     REG_BG1VOFS = -_yAnimator.GetValue();
+
+    if (_pendingApplyBottomSheetBg)
+    {
+        _pendingApplyBottomSheetBg = false;
+        ApplyBottomSheetBg(_pendingBottomSheetBgVisible);
+    }
 
     if (_initVram && _currentDialog)
     {

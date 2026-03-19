@@ -110,6 +110,9 @@ private:
     State _curState = State::Idle;
     State _newState = State::Idle;
 
+    bool _pendingApplyBottomSheetBg = false;
+    bool _pendingBottomSheetBgVisible = false;
+
     bool _touchDraggingDialog = false;
     bool _touchCapturedByDialogContent = false;
     int _touchStartYAnimatorValue = 0;

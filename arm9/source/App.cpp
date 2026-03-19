@@ -139,7 +139,7 @@ App::App(IAppSettingsService& appSettingsService, IBgmService& bgmService)
     , _inputRepeater(&_inputProvider,
         InputKey::DpadLeft | InputKey::DpadRight | InputKey::DpadUp | InputKey::DpadDown,
         25, 8)
-    , _romBrowserController(&appSettingsService, &_ioTaskQueue, &_bgTaskQueue)
+    , _romBrowserController(&appSettingsService, &_favoritesService, &_ioTaskQueue, &_bgTaskQueue)
     , _displaySettingsBottomSheetViewModel(&_romBrowserController)
     , _romBrowserBottomScreenViewModel(&_romBrowserController)
     , _dialogPresenter(&_focusManager, &_mainObjDialogVram)
@@ -285,6 +285,7 @@ void App::Run()
     Localization::Initialize(&_appSettingsService);
 
     LoadAppStateBin();
+    LoadFavoritesBin();
 
     _layoutService.Initialize(_appSettingsService.GetAppSettings().layoutSlot);
 
@@ -1056,6 +1057,8 @@ void App::Update()
     }
     if (_romBrowserController.ConsumeStateDirty())
         SaveAppStateBinAsync();
+    if (_romBrowserController.ConsumeFavoritesDirty())
+        SaveFavoritesBinAsync();
 
     if (!_changeDisplayMode && _romBrowserController.ConsumeViewModelInvalidated())
     {
@@ -1260,8 +1263,6 @@ void App::LoadAppStateBin()
     {
         auto& appSettings = _appSettingsService.GetAppSettings();
         appSettings.layoutSlot = state.layoutSlot;
-        appSettings.favorites  = std::move(state.favorites);
-        appSettings.numberOfFavorites = state.numberOfFavorites;
     }
 }
 
@@ -1276,20 +1277,29 @@ void App::SaveAppStateBinAsync()
     state.darkTheme         = _loadedDarkTheme ? 1u : 0u;
     state.layoutSlot        = appSettings.layoutSlot;
 
-    if (appSettings.numberOfFavorites > 0)
-    {
-        state.favorites = std::make_unique_for_overwrite<String<char, 256>[]>(appSettings.numberOfFavorites);
-        for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-            state.favorites[i] = appSettings.favorites[i];
-        state.numberOfFavorites = appSettings.numberOfFavorites;
-    }
-
     u32 length = 0;
     auto buf = _stateBinSerializer.SerializeToBuffer(&state, length);
     auto shared = std::shared_ptr<u8[]>(std::move(buf));
     _ioTaskQueue.Enqueue([this, shared, len = length] (const vu8& cancelRequested)
     {
         _stateBinSerializer.WriteBufferToFile(shared.get(), len, kStateBinPath);
+        return TaskResult<void>::Completed();
+    });
+}
+
+void App::LoadFavoritesBin()
+{
+    _favoritesBinSerializer.Deserialize(_favoritesService, kFavoritesBinPath);
+}
+
+void App::SaveFavoritesBinAsync()
+{
+    u32 length = 0;
+    auto buf = _favoritesBinSerializer.SerializeToBuffer(_favoritesService, length);
+    auto shared = std::shared_ptr<u8[]>(std::move(buf));
+    _ioTaskQueue.Enqueue([this, shared, len = length] (const vu8& cancelRequested)
+    {
+        _favoritesBinSerializer.WriteBufferToFile(shared.get(), len, kFavoritesBinPath);
         return TaskResult<void>::Completed();
     });
 }

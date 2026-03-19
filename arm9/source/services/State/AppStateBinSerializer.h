@@ -4,20 +4,16 @@
 
 struct AppStateBin;
 
-/// @brief  
+/// @brief
 ///
 /// Binary format – version 1:
-///   [0]      u8   version 
+///   [0]      u8   version
 ///   [1..64]  char[64]  appliedThemeName  (null-padded, NOT null-terminated in last byte)
 ///   [65]     u8   primaryColorR
 ///   [66]     u8   primaryColorG
 ///   [67]     u8   primaryColorB
 ///   [68]     u8   darkTheme  (0 = false, 1 = true)
 ///   [69..72] u32  layoutSlot  (little-endian / native ARM LE)
-///   [73..76] u32  numberOfFavorites
-///   followed by numberOfFavorites entries, each:
-///     u16  length  (character count, no null)
-///     char[length]
 class AppStateBinSerializer
 {
 public:

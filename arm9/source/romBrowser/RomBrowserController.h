@@ -9,6 +9,7 @@
 #include "CoverRepository.h"
 #include "FileType/ExtensionFileTypeProvider.h"
 #include "services/settings/IAppSettingsService.h"
+#include "services/Favorites/FavoritesService.h"
 #include "services/LaunchStats/LaunchStatsService.h"
 #include "fat/FastFileRef.h"
 #include "cheats/ICheatRepository.h"
@@ -17,6 +18,7 @@ class RomBrowserController : public IRomBrowserController
 {
 public:
     RomBrowserController(IAppSettingsService* appSettingsService,
+        FavoritesService* favoritesService,
         TaskQueueBase* ioTaskQueue, TaskQueueBase* bgTaskQueue);
 
     void NavigateUp() override;
@@ -89,6 +91,15 @@ public:
         return dirty;
     }
 
+    void MarkFavoritesDirty() override { _saveFavoritesPending = true; }
+
+    bool ConsumeFavoritesDirty()
+    {
+        const bool dirty = _saveFavoritesPending;
+        _saveFavoritesPending = false;
+        return dirty;
+    }
+
     void RequestThemeReload() override { _themeReloadRequested = true; }
 
     bool ConsumeThemeReloadRequest()
@@ -115,6 +126,7 @@ public:
 
 private:
     IAppSettingsService* _appSettingsService;
+    FavoritesService* _favoritesService;
     TaskQueueBase* _ioTaskQueue;
     TaskQueueBase* _bgTaskQueue;
 
@@ -147,6 +159,7 @@ private:
     bool _favoritesLoadPending = false;
     bool _saveSettingsPending = false;
     bool _saveStateBinPending = false;
+    bool _saveFavoritesPending = false;
     bool _viewModelInvalidated = false;
     bool _themeReloadRequested = false;
     bool _directMenuAccess = false;
@@ -165,9 +178,6 @@ private:
     bool TryBuildFilePath(const FileInfo& fileInfo, char* outPath, u32 outPathSize) const;
     std::unique_ptr<SdFolder> BuildFavoritesFolder();
     bool TryCreateFileInfoFromPath(const char* fullPath, FileInfo*& outFileInfo) const;
-    bool IsFavoritePath(const char* fullPath) const;
-    void AddFavoritePath(const char* fullPath);
-    void RemoveFavoritePath(const char* fullPath);
     void SaveSettingsAsync();
     const FileInfo* GetSelectedFileInfo() const;
     void LoadCheats() const;

@@ -1,5 +1,4 @@
 #pragma once
-#include <memory>
 #include "common.h"
 #include "core/String.h"
 
@@ -20,8 +19,4 @@ struct AppStateBin
 
     /// Currently selected layout slot (1-based).
     u32 layoutSlot = 1;
-
-    /// Favorite file paths.
-    std::unique_ptr<String<char, 256>[]> favorites;
-    u32 numberOfFavorites = 0;
 };
