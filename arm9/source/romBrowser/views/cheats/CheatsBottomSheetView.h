@@ -11,6 +11,7 @@ class MaterialColorScheme;
 class IFontRepository;
 class IVramManager;
 
+/// @brief Bottom sheet for browsing and enabling/disabling cheats.
 class CheatsBottomSheetView : public BottomSheetView
 {
 public:

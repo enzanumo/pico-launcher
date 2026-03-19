@@ -37,7 +37,7 @@ CheatsBottomSheetView::CheatsBottomSheetView(std::unique_ptr<CheatsViewModel> vi
     : _viewModel(std::move(viewModel))
     , _titlePrefixLabel(120, 16, 64, fontRepository->GetFont(FontType::Medium11))
     , _titleLabel(220, 16, 128, fontRepository->GetFont(FontType::Medium11))
-    , _totalCLabel(220, 16, 64, fontRepository->GetFont(FontType::Medium7_5))
+    , _totalCLabel(80, 16, 64, fontRepository->GetFont(FontType::Medium7_5))
     , _statusLabel(220, 16, 64, fontRepository->GetFont(FontType::Medium10))
     , _descriptionLabel(220, 104, 512, fontRepository->GetFont(FontType::Regular10))
     , _cheatListRecycler(std::make_unique<RecyclerView>(LIST_X, LIST_Y, 224, 124, RecyclerView::Mode::VerticalList))
