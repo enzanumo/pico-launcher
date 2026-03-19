@@ -80,7 +80,7 @@ private:
 
     String<char, 64> _appliedThemeName;
 
-    static constexpr int kMaxThemeCount = 16;
+    static constexpr int kMaxThemeCount = 500;
     std::array<String<char, 64>, kMaxThemeCount> _themeNames;
     int _themeCount = 0;
     int _selectedThemeIdx = 0;
@@ -91,7 +91,7 @@ private:
     int _themeSettleCounter = 0;
     int _languageSettleCounter = 0;
 
-    static constexpr int kMaxLanguageCount = 16;
+    static constexpr int kMaxLanguageCount = 24;
     struct LanguageEntry
     {
         String<char, 64> fileName;
