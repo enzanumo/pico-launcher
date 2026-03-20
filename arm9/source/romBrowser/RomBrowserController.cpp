@@ -327,15 +327,18 @@ void RomBrowserController::HandleNavigateTrigger()
             _coverRepository = std::make_unique<CoverRepository>();
             _coverRepository->Initialize();
         }
-        if (!_cheatRepository)
-        {
-            _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/extras/usrcheat.dat");
-            if (!_cheatRepository)
-            {
-                // When usrcheat.dat is not found or cannot be read use a dummy empty cheat repository
-                _cheatRepository = std::make_unique<EmptyCheatRepository>();
-            }
+        
+    if (!_cheatRepository) {
+        _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/extras/usrcheat.dat");
+
+        if (!_cheatRepository) {
+            _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/usrcheat.dat");
         }
+
+        if (!_cheatRepository) {
+            _cheatRepository = std::make_unique<EmptyCheatRepository>();
+        }
+    }
 
         u64 startTick = gTickCounter.GetValue();
         _navigateFileName = nullptr;

@@ -111,8 +111,9 @@ static bool hasUsrcheatFile()
         return s_cached;
 
     FILINFO fileInfo;
-    s_cached = f_stat("/_pico/extras/usrcheat.dat", &fileInfo) == FR_OK
-        && (fileInfo.fattrib & AM_DIR) == 0;
+    s_cached =
+        ((f_stat("/_pico/extras/usrcheat.dat", &fileInfo) == FR_OK) && ((fileInfo.fattrib & AM_DIR) == 0)) ||
+        ((f_stat("/_pico/usrcheat.dat", &fileInfo) == FR_OK) && ((fileInfo.fattrib & AM_DIR) == 0));
     s_loaded = true;
 
     return s_cached;
