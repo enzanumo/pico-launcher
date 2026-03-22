@@ -30,10 +30,11 @@ QuickMenuBottomSheetView::QuickMenuBottomSheetView(
     IRomBrowserController* romBrowserController,
     const MaterialColorScheme* materialColorScheme,
     const IFontRepository* fontRepository,
-    bool hasSelectedRom, bool isNdsRom)
+    bool hasSelectedRom, bool isNdsRom, bool showSlot2)
     : _romBrowserController(romBrowserController)
     , _materialColorScheme(materialColorScheme)
     , _chips {
+        ChipView(md::sys::color::surfaceContainerHighest, materialColorScheme, fontRepository),
         ChipView(md::sys::color::surfaceContainerHighest, materialColorScheme, fontRepository),
         ChipView(md::sys::color::surfaceContainerHighest, materialColorScheme, fontRepository),
         ChipView(md::sys::color::surfaceContainerHighest, materialColorScheme, fontRepository),
@@ -44,6 +45,15 @@ QuickMenuBottomSheetView::QuickMenuBottomSheetView(
     _position.x = 0;
 
     _chipCount = 0;
+
+    if (showSlot2)
+    {
+        _chips[_chipCount].SetText(u"Slot-2");
+        _chips[_chipCount].SetCenteredText(false);
+        _chipMenuItem[_chipCount] = MenuItem::Slot2Cartridge;
+        AddChildTail(&_chips[_chipCount]);
+        _chipCount++;
+    }
 
     if (hasSelectedRom)
     {
@@ -97,6 +107,8 @@ void QuickMenuBottomSheetView::InitVram(const VramContext& vramContext)
     const bool haveIcons = objVramManager != nullptr;
     if (haveIcons)
     {
+        _iconVramOffsets[static_cast<int>(MenuItem::Slot2Cartridge)] =
+            LoadIcon(*objVramManager, gamesIconTiles, gamesIconTilesLen);
         _iconVramOffsets[static_cast<int>(MenuItem::GameDetails)] =
             LoadIcon(*objVramManager, gamesIconTiles, gamesIconTilesLen);
         _iconVramOffsets[static_cast<int>(MenuItem::Cheats)] =
@@ -276,6 +288,13 @@ void QuickMenuBottomSheetView::ActivateChip(int index)
         {
             _romBrowserController->SetDirectMenuAccess(true);
             _romBrowserController->SetQuickMenuAction(IRomBrowserController::QuickMenuAction::Information);
+            _romBrowserController->HideQuickMenu();
+            break;
+        }
+        case MenuItem::Slot2Cartridge:
+        {
+            _romBrowserController->SetDirectMenuAccess(true);
+            _romBrowserController->SetQuickMenuAction(IRomBrowserController::QuickMenuAction::Slot2Cartridge);
             _romBrowserController->HideQuickMenu();
             break;
         }

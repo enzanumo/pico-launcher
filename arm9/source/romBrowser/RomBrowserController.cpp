@@ -134,6 +134,16 @@ void RomBrowserController::HideQuickMenu()
     _stateMachine.Fire(RomBrowserStateTrigger::HideQuickMenu);
 }
 
+void RomBrowserController::ShowSlot2Cartridge()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::ShowSlot2Cartridge);
+}
+
+void RomBrowserController::HideSlot2Cartridge()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::HideSlot2Cartridge);
+}
+
 void RomBrowserController::ShowDisplaySettings()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::ShowDisplaySettings);

@@ -37,6 +37,8 @@ public:
     void HideLayoutEditor() override;
     void ShowQuickMenu() override;
     void HideQuickMenu() override;
+    void ShowSlot2Cartridge() override;
+    void HideSlot2Cartridge() override;
     void SetDirectMenuAccess(bool direct) override { _directMenuAccess = direct; }
     bool ConsumeDirectMenuAccess() override
     {

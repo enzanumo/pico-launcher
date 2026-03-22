@@ -12,5 +12,6 @@ enum class RomBrowserState
     Cheats,
     CheatDescription,
     LayoutEditor,
-    QuickMenu
+    QuickMenu,
+    Slot2Cartridge
 };

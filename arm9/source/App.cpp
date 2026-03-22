@@ -30,6 +30,9 @@
 #include "romBrowser/views/InfoBottomSheetView.h"
 #include "romBrowser/views/LayoutEditorBottomSheetView.h"
 #include "romBrowser/views/QuickMenuBottomSheetView.h"
+#include "romBrowser/views/Slot2BottomSheetView.h"
+#include "core/Environment.h"
+#include <nds/arm9/dldi_asm.h>
 #include "romBrowser/FileType/FileTypeClassification.h"
 #include "romBrowser/FileType/Nds/NdsFileType.h"
 #include "bgm/AudioStreamPlayer.h"
@@ -476,6 +479,16 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
             HandleFolderLoadDoneTrigger();
             break;
         }
+        case RomBrowserStateTrigger::ShowSlot2Cartridge:
+        {
+            HandleShowSlot2CartridgeTrigger();
+            break;
+        }
+        case RomBrowserStateTrigger::HideSlot2Cartridge:
+        {
+            HandleHideSlot2CartridgeTrigger();
+            break;
+        }
         case RomBrowserStateTrigger::ShowQuickMenu:
         {
             HandleShowQuickMenuTrigger();
@@ -660,6 +673,36 @@ void App::HandleHideDisplayInfoTrigger()
         _romBrowserBottomScreenView->Focus(_focusManager);
 }
 
+void App::HandleShowSlot2CartridgeTrigger()
+{
+    if (!_quickMenuPresenter.IsIdle())
+    {
+        _pendingDialog = PendingDialog::Slot2Cartridge;
+        return;
+    }
+
+    _dialogPresenter.CloseDialog();
+
+    auto slot2Dialog = std::make_unique<Slot2BottomSheetView>(
+        &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
+    slot2Dialog->SetGraphics(_chipViewVram);
+    _dialogPresenter.ShowDialog(std::move(slot2Dialog));
+}
+
+void App::HandleHideSlot2CartridgeTrigger()
+{
+    _dialogPresenter.CloseDialog();
+
+    if (_romBrowserController.ConsumeDirectMenuAccess())
+    {
+        RestoreDirectMenuAccessFocus();
+        return;
+    }
+
+    if (!_dialogPresenter.GetOldFocus())
+        _romBrowserBottomScreenView->Focus(_focusManager);
+}
+
 void App::HandleShowLayoutEditorTrigger()
 {
     if (!_quickMenuPresenter.IsIdle())
@@ -740,9 +783,14 @@ void App::HandleShowQuickMenuTrigger()
         }
     }
 
+    extern u8 gDldiStub[];
+    u32 dldiFeatures = *(vu32*)(gDldiStub + 0x64);
+    bool dldiUsesGbaSlot = (dldiFeatures & FEATURE_SLOT_GBA) != 0;
+    bool showSlot2 = !Environment::IsDsiMode() && !dldiUsesGbaSlot;
+
     auto quickMenuDialog = std::make_unique<QuickMenuBottomSheetView>(
         &_romBrowserController, &_theme->GetMaterialColorScheme(),
-        _theme->GetFontRepository(), hasSelectedRom, isNdsRom);
+        _theme->GetFontRepository(), hasSelectedRom, isNdsRom, showSlot2);
     quickMenuDialog->SetGraphics(_chipViewVram);
     _quickMenuPresenter.Show(std::move(quickMenuDialog));
 }
@@ -784,6 +832,9 @@ void App::HandleHideQuickMenuTrigger()
             case IRomBrowserController::QuickMenuAction::Information:
                 _romBrowserController.ShowDisplayInfo();
                 return;
+            case IRomBrowserController::QuickMenuAction::Slot2Cartridge:
+                _romBrowserController.ShowSlot2Cartridge();
+                return;
             default:
                 _directMenuAccessReturnToAppBar = false;
                 break;
@@ -819,6 +870,9 @@ void App::ShowPendingDialog()
             break;
         case PendingDialog::DisplayInfo:
             HandleShowDisplayInfoTrigger();
+            break;
+        case PendingDialog::Slot2Cartridge:
+            HandleShowSlot2CartridgeTrigger();
             break;
         case PendingDialog::None:
         default:
@@ -1027,7 +1081,8 @@ bool App::IsRomBrowserVisible() const
         || curState == RomBrowserState::DisplayInfo
         || curState == RomBrowserState::LayoutEditor
         || curState == RomBrowserState::QuickMenu
-        || curState == RomBrowserState::Launching;
+        || curState == RomBrowserState::Launching
+        || curState == RomBrowserState::Slot2Cartridge;
 }
 
 void App::Update()

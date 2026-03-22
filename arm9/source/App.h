@@ -115,7 +115,8 @@ private:
         Cheats,
         DisplaySettings,
         LayoutEditor,
-        DisplayInfo
+        DisplayInfo,
+        Slot2Cartridge
     };
 
     PendingDialog _pendingDialog = PendingDialog::None;
@@ -157,6 +158,8 @@ private:
     void HandleHideDisplayInfoTrigger();
     void HandleShowLayoutEditorTrigger();
     void HandleHideLayoutEditorTrigger();
+    void HandleShowSlot2CartridgeTrigger();
+    void HandleHideSlot2CartridgeTrigger();
     void HandleShowQuickMenuTrigger();
     void HandleHideQuickMenuTrigger();
     void HandleNavigateTrigger();

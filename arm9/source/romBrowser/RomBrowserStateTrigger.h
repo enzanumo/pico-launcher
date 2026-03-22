@@ -20,5 +20,7 @@ enum class RomBrowserStateTrigger
     ShowLayoutEditor,
     HideLayoutEditor,
     ShowQuickMenu,
-    HideQuickMenu
+    HideQuickMenu,
+    ShowSlot2Cartridge,
+    HideSlot2Cartridge
 };
