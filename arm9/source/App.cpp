@@ -30,7 +30,7 @@
 #include "romBrowser/views/InfoBottomSheetView.h"
 #include "romBrowser/views/LayoutEditorBottomSheetView.h"
 #include "romBrowser/views/QuickMenuBottomSheetView.h"
-#include "romBrowser/views/Slot2BottomSheetView.h"
+#include "romBrowser/views/slot2/Slot2BottomSheetView.h"
 #include "core/Environment.h"
 #include <nds/arm9/dldi_asm.h>
 #include "romBrowser/FileType/FileTypeClassification.h"
