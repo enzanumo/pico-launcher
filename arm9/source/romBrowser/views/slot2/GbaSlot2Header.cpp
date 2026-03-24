@@ -2,42 +2,16 @@
 #include <cstring>
 #include <nds/memory.h>
 #include <nds/system.h>
+#include "GbaSlot2Database.h"
 #include "GbaSlot2Header.h"
 
 #define GBA_ROM_BASE8 ((const vu8*)0x08000000)
 
 namespace
 {
-    struct GbaMakerCodeName
-    {
-        const char* code;
-        const char* name;
-    };
-
     constexpr u32 kGbaLogoSize = 156;
     constexpr u32 kLogoDebugOffset = 0x98;
     constexpr u32 kLogoKeyOffset = 0x9A;
-
-    constexpr GbaMakerCodeName sGbaMakerCodeNames[] =
-    {
-        { "01", "Nintendo" },
-        { "08", "Capcom" },
-        { "41", "Ubi Soft" },
-        { "52", "Activision" },
-        { "5G", "Majesco Sales" },
-        { "5N", "Metro 3D" },
-        { "69", "Electronic Arts" },
-        { "6L", "BAM!" },
-        { "70", "Infogrames" },
-        { "78", "THQ" },
-        { "7D", "Vivendi" },
-        { "7J", "Zoo Digital" },
-        { "7S", "Rockstar Games" },
-        { "8P", "Sega" },
-        { "A4", "Konami" },
-        { "E9", "Natsume" },
-        { "EB", "Atlus" },
-    };
 
     constexpr u8 sGbaNintendoLogo[kGbaLogoSize] =
     {

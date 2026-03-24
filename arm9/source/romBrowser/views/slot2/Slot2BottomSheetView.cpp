@@ -31,11 +31,11 @@
 #define TITLE_CAPTION_X             12
 
 #define GAME_CODE_CAPTION_X         12
-#define MAKER_CAPTION_X             138
+#define MAKER_CAPTION_X             112
 
 #define OFFSET_CAPTION_X            12
-#define LOGO_CAPTION_X              138
-#define FIX_CAPTION_X               182
+#define LOGO_CAPTION_X              112
+#define FIX_CAPTION_X               156
 
 #define UNIT_CAPTION_X              12
 #define DEV_CAPTION_X               80
@@ -63,7 +63,11 @@ static bool isSameCartridge(const GbaSlot2HeaderInfo& lhs, const GbaSlot2HeaderI
 
 static u32 decodeStartOffset(u32 entryPoint)
 {
-    return ((entryPoint & 0x00FFFFFF) << 2) + 8;
+    u32 branchOffset = (entryPoint & 0x00FFFFFF) << 2;
+    if (branchOffset & 0x02000000)
+        branchOffset |= 0xFC000000;
+
+    return static_cast<u32>(static_cast<s32>(0x08000008) + static_cast<s32>(branchOffset));
 }
 
 static const char* getRegionTextOrFallback(char regionCode, char fallback[2])
@@ -199,7 +203,7 @@ Slot2BottomSheetView::Slot2BottomSheetView(
     , _gameCodeValueLabel(76, 16, 18, fontRepository->GetFont(FontType::Medium7_5))
 
     , _makerCaptionLabel(30, 16, 8, fontRepository->GetFont(FontType::Medium7_5))
-    , _makerValueLabel(74, 16, 18, fontRepository->GetFont(FontType::Medium7_5))
+    , _makerValueLabel(116, 16, 40, fontRepository->GetFont(FontType::Medium7_5))
 
     , _offsetCaptionLabel(74, 16, 15, fontRepository->GetFont(FontType::Medium7_5))
     , _offsetValueLabel(74, 16, 12, fontRepository->GetFont(FontType::Medium7_5))
@@ -219,7 +223,7 @@ Slot2BottomSheetView::Slot2BottomSheetView(
     , _verCaptionLabel(40, 16, 8, fontRepository->GetFont(FontType::Medium7_5))
     , _verValueLabel(20, 16, 6, fontRepository->GetFont(FontType::Medium7_5))
 
-    , _checkCaptionLabel(40, 16, 8, fontRepository->GetFont(FontType::Medium7_5))
+    , _checkCaptionLabel(42, 16, 10, fontRepository->GetFont(FontType::Medium7_5))
     , _checkValueLabel(30, 16, 10, fontRepository->GetFont(FontType::Medium7_5))
 
     , _complementCaptionLabel(52, 16, 12, fontRepository->GetFont(FontType::Medium7_5))
@@ -247,21 +251,16 @@ Slot2BottomSheetView::Slot2BottomSheetView(
     _titleCaptionLabel.SetText(u"Title:");
     _gameCodeCaptionLabel.SetText(u"Game Code:");
     _makerCaptionLabel.SetText(u"Maker:");
-    _offsetCaptionLabel.SetText(u"Offset:");
+    _offsetCaptionLabel.SetText(u"Start Offset:");
     _logoCaptionLabel.SetText(u"Logo:");
     _fixCaptionLabel.SetText(u"Fix:");
-    _unitCaptionLabel.SetText(u"Unit:");
-    _devCaptionLabel.SetText(u"Dev:");
-    _verCaptionLabel.SetText(u"Ver:");
-    _checkCaptionLabel.SetText(u"Check:");
+    _unitCaptionLabel.SetText(u"Unit Code:");
+    _devCaptionLabel.SetText(u"Device:");
+    _verCaptionLabel.SetText(u"Version:");
+    _checkCaptionLabel.SetText(u"Checksum:");
     _complementCaptionLabel.SetText(u"Complement:");
     _unusedCaptionLabel.SetText(u"Unused:");
     _saveTypeCaptionLabel.SetText(u"Save Type:");
-
-    _titleValueLabel.SetEllipsis(true);
-    _gameCodeValueLabel.SetEllipsis(true);
-    _makerValueLabel.SetEllipsis(true);
-    _saveTypeValueLabel.SetEllipsis(true);
 
     _logoValueLabel.SetHorizontalAlignment(Alignment::Start);
     _fixValueLabel.SetHorizontalAlignment(Alignment::Start);

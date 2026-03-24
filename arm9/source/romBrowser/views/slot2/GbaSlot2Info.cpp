@@ -3,7 +3,7 @@
 #include <nds/memory.h>
 #include <nds/system.h>
 #include "core/mini-printf.h"
-#include "GbaSlot2EepromDatabase.h"
+#include "GbaSlot2Database.h"
 #include "GbaSlot2Info.h"
 
 #define GBA_ROM_BASE8 ((const vu8*)0x08000000)
