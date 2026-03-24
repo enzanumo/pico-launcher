@@ -35,6 +35,11 @@ public:
         _romBrowserController->ShowDisplaySettings();
     }
 
+    void LaunchSlot2GbaCartridge()
+    {
+        _romBrowserController->LaunchSlot2GbaCartridge();
+    }
+
     void ToggleFavoritesView()
     {
         _romBrowserController->ToggleFavoritesView();

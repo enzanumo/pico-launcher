@@ -11,6 +11,7 @@
 #include "ipcChannels.h"
 #include "fat/File.h"
 #include "core/StringUtil.h"
+#include "picoLoaderCommand.h"
 #include "picoLoaderBootstrap.h"
 
 #define PICO_LOADER_9_PATH    "/_pico/picoLoader9.bin"
@@ -46,6 +47,11 @@ void pload_setLauncherPath(const char* launcherPath)
 void pload_setCheatData(const pload_cheats_t* cheatData)
 {
     sCheatData = cheatData;
+}
+
+void pload_requestSlot2GbaCartridgeBoot()
+{
+    ipc_sendFifoMessage(IPC_CHANNEL_LOADER, PLOAD_IPC_CMD_BOOT_SLOT2_GBA_CARTRIDGE);
 }
 
 void pload_start()
@@ -109,6 +115,6 @@ void pload_start()
     }
     mem_setVramCMapping(MEM_VRAM_C_ARM7_00000);
     mem_setVramDMapping(MEM_VRAM_D_ARM7_20000);
-    ipc_sendFifoMessage(IPC_CHANNEL_LOADER, 1);
+    ipc_sendFifoMessage(IPC_CHANNEL_LOADER, PLOAD_IPC_CMD_START_LOADER);
     ((pico_loader_9_func_t)0x06800000)();
 }

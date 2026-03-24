@@ -31,6 +31,11 @@ public:
         _buttons[button]->SetState(state);
     }
 
+    void SetButtonVisible(int button, bool visible)
+    {
+        _buttonVisible[button] = visible;
+    }
+
     Rectangle GetBounds() const override;
     void Update() override;
     View* MoveFocus(View* currentFocus, FocusMoveDirection direction, View* source) override;
@@ -52,12 +57,14 @@ protected:
 
     Orientation _orientation;
     std::unique_ptr<IconButtonView*[]> _buttons;
+    std::unique_ptr<bool[]> _buttonVisible;
     int _startButtonCount;
     int _endButtonCount;
 
     void UpdateButtonPositionsHorizontal();
     void UpdateButtonPositionsVertical();
     int FindButtonIndex(const View* view) const;
+    int FindFirstVisibleButtonIndex() const;
 
     AppBarView(int x, int y, Orientation orientation,
         int startButtonCount, int endButtonCount, const MaterialColorScheme* materialColorScheme);

@@ -1,17 +1,21 @@
 #include "common.h"
 #include <cstring>
+#include <nds/arm9/peripherals/slot2.h>
 #include <nds/memory.h>
 #include <nds/system.h>
 #include "GbaSlot2Database.h"
 #include "GbaSlot2Header.h"
 
 #define GBA_ROM_BASE8 ((const vu8*)0x08000000)
+#define GBA_ROM_BASE16 ((const vu16*)0x08000000)
 
 namespace
 {
     constexpr u32 kGbaLogoSize = 156;
     constexpr u32 kLogoDebugOffset = 0x98;
     constexpr u32 kLogoKeyOffset = 0x9A;
+    constexpr u32 kSlot2PeripheralMaskWithoutExtraRam =
+        SLOT2_PERIPHERAL_ANY & ~SLOT2_PERIPHERAL_EXTRAM;
 
     constexpr u8 sGbaNintendoLogo[kGbaLogoSize] =
     {
@@ -50,6 +54,14 @@ namespace
         dst[count] = 0;
     }
 
+    static void copyCStringToField(char* dst, u32 dstSize, const char* text)
+    {
+        if (!text)
+            return;
+
+        copyHeaderTextField(dst, dstSize, text, std::strlen(text));
+    }
+
     static u8 computeHeaderComplement()
     {
         u8 chk = 0;
@@ -78,6 +90,26 @@ namespace
     static bool isBranchOpcode(u32 opcode)
     {
         return (opcode & 0x0E000000) == 0x0A000000;
+    }
+
+    static bool isEmptySlot2RomWindow()
+    {
+        const u16 firstValue = GBA_ROM_BASE16[0];
+
+        bool sequentialPattern = true;
+        bool allHighZ = true;
+        for (u32 i = 0; i < 16; i++)
+        {
+            const u16 value = GBA_ROM_BASE16[i];
+
+            if ((u16)(value - firstValue) != i)
+                sequentialPattern = false;
+
+            if (value != 0xFFFF)
+                allHighZ = false;
+        }
+
+        return sequentialPattern || allHighZ;
     }
 
     static bool isNintendoLogoValid()
@@ -110,7 +142,7 @@ namespace
         return true;
     }
 
-    static const char* findGbaMakerName(const char makerCode[3])
+    static const char* findMakerNameByCode(const char makerCode[3])
     {
         if (!makerCode || makerCode[0] == 0 || makerCode[1] == 0)
             return nullptr;
@@ -123,6 +155,24 @@ namespace
 
         return nullptr;
     }
+
+    static bool tryDetectKnownSlot2Peripheral(GbaSlot2HeaderInfo& outInfo)
+    {
+        if (!peripheralSlot2Init(kSlot2PeripheralMaskWithoutExtraRam))
+            return false;
+
+        const bool detected = peripheralSlot2IsDetected();
+        if (detected)
+        {
+            const char* peripheralName = peripheralSlot2GetName();
+            if (peripheralName)
+                copyCStringToField(outInfo.deviceName, sizeof(outInfo.deviceName), peripheralName);
+        }
+
+        peripheralSlot2Exit();
+        return detected;
+    }
+
 }
 
 void ReadGbaSlot2HeaderInfo(GbaSlot2HeaderInfo& outInfo)
@@ -150,12 +200,32 @@ void ReadGbaSlot2HeaderInfo(GbaSlot2HeaderInfo& outInfo)
     outInfo.makerCodeRaw = packAsciiU16(outInfo.makerCode);
     outInfo.checksum = ((u16)GBA_ROM_BASE8[0xBE] << 8) | (u16)GBA_ROM_BASE8[0xBF];
 
-    outInfo.present = outInfo.logoValid
+    outInfo.inserted = !isEmptySlot2RomWindow();
+    outInfo.present = outInfo.inserted
+        && outInfo.logoValid
         && outInfo.fixedValue == 0x96
         && isBranchOpcode(outInfo.entryPoint);
 }
 
 const char* GetGbaMakerName(const char makerCode[3])
 {
-    return findGbaMakerName(makerCode);
+    return findMakerNameByCode(makerCode);
+}
+
+bool TryDetectSlot2PeripheralInfo(GbaSlot2HeaderInfo& outInfo)
+{
+    sysSetCartOwner(BUS_OWNER_ARM9);
+    peripheralSlot2DisableCache();
+
+    outInfo.deviceName[0] = 0;
+
+    const bool detected = tryDetectKnownSlot2Peripheral(outInfo);
+
+    if (detected)
+    {
+        outInfo.inserted = true;
+        outInfo.present = false;
+    }
+
+    return detected;
 }

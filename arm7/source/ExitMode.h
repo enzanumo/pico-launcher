@@ -8,5 +8,7 @@ enum class ExitMode
     /// @brief Power off the system.
     PowerOff,
     /// @brief Launch an application through pico loader.
-    PicoLoader
+    PicoLoader,
+    /// @brief Boot the inserted Slot-2 cartridge in GBA mode.
+    Slot2GbaCartridge,
 };

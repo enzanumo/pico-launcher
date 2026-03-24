@@ -42,6 +42,7 @@ private:
     bool _wasCartridgePresent = false;
     bool _showInfoGrid = false;
     bool _showStatusMessage = false;
+    bool _showGbaLaunchChip = false;
     GbaSlot2CartridgeInfo _cachedInfo;
     bool _hasCachedInfo = false;
     GbaSlot2SaveTypeDetectionState _saveTypeDetectionState;
@@ -78,6 +79,7 @@ private:
     Label2DView _unusedValueLabel;
     Label2DView _saveTypeCaptionLabel;
     Label2DView _saveTypeValueLabel;
+    ChipView _launchGbaChip;
 
     int _detectCounter = 0;
 
@@ -87,4 +89,5 @@ private:
     void SetStatusMessage(const char* text);
     void ContinueSaveTypeDetection();
     void UpdateIdentityUi(const GbaSlot2CartridgeInfo& info);
+    void ActivateGbaBootChip();
 };

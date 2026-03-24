@@ -144,6 +144,12 @@ void RomBrowserController::HideSlot2Cartridge()
     _stateMachine.Fire(RomBrowserStateTrigger::HideSlot2Cartridge);
 }
 
+void RomBrowserController::LaunchSlot2GbaCartridge()
+{
+    pload_setCheatData(nullptr);
+    pload_requestSlot2GbaCartridgeBoot();
+}
+
 void RomBrowserController::ShowDisplaySettings()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::ShowDisplaySettings);

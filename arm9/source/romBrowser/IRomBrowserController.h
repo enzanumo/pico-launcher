@@ -75,6 +75,7 @@ public:
 
     virtual void ShowSlot2Cartridge() = 0;
     virtual void HideSlot2Cartridge() = 0;
+    virtual void LaunchSlot2GbaCartridge() = 0;
 
     virtual void SetDirectMenuAccess(bool direct) = 0;
     virtual bool ConsumeDirectMenuAccess() = 0;

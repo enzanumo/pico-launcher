@@ -39,6 +39,7 @@ public:
     void HideQuickMenu() override;
     void ShowSlot2Cartridge() override;
     void HideSlot2Cartridge() override;
+    void LaunchSlot2GbaCartridge() override;
     void SetDirectMenuAccess(bool direct) override { _directMenuAccess = direct; }
     bool ConsumeDirectMenuAccess() override
     {

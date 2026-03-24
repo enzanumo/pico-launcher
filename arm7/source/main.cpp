@@ -31,6 +31,7 @@
 #include "ExitMode.h"
 #include "Arm7State.h"
 #include "mmc/tmio.h"
+#include <nds/bios.h>
 
 static NocashOutputStream sNocashOutputStream;
 static PlainLogger sPlainLogger = PlainLogger(LogLevel::All, std::unique_ptr<IOutputStream>(&sNocashOutputStream));
@@ -481,6 +482,11 @@ static void updateArm7IdleState()
         sExitMode = ExitMode::PicoLoader;
         sState = Arm7State::ExitRequested;
     }
+    else if (pload_isSlot2GbaCartridgeBootRequested())
+    {
+        sExitMode = ExitMode::Slot2GbaCartridge;
+        sState = Arm7State::ExitRequested;
+    }
     else
     {
         checkMcuIrq();
@@ -510,6 +516,15 @@ static bool performExit(ExitMode exitMode)
         case ExitMode::PicoLoader:
         {
             pload_start();
+            break;
+        }
+        case ExitMode::Slot2GbaCartridge:
+        {
+            snd_setMasterEnable(false);
+            clearSoundRegisters();
+            rtos_disableIrqs();
+            REG_IME = 0;
+            swiSwitchToGBAMode();
             break;
         }
     }

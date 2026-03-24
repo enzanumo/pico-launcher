@@ -312,4 +312,3 @@ int QuickMenuBottomSheetView::FindChipIndex(const View* view) const
     }
     return -1;
 }
-

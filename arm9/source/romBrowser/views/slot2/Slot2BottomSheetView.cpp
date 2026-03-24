@@ -21,12 +21,13 @@
 #define IDENTITY_Y                  12
 #define FIELD_GAP                   4
 
-#define ROW1_Y                      36
-#define ROW2_Y                      54
-#define ROW3_Y                      72
-#define ROW4_Y                      90
-#define ROW5_Y                      108
-#define ROW6_Y                      126
+#define ROW1_Y                      34
+#define ROW2_Y                      50
+#define ROW3_Y                      68
+#define ROW4_Y                      86
+#define ROW5_Y                      104
+#define ROW6_Y                      122
+#define CHIP_Y                      138
 
 #define TITLE_CAPTION_X             12
 
@@ -49,19 +50,23 @@
 #define FIELD_VALUE_X(captionX, captionLabel) \
     ((captionX) + static_cast<int>((captionLabel).GetStringWidth()) + FIELD_GAP)
 
+#define CHIP_WIDTH                  64
+#define LAUNCH_GBA_CHIP_X           12
+
 namespace
 {
 
-static bool isSameCartridge(const GbaSlot2HeaderInfo& lhs, const GbaSlot2HeaderInfo& rhs)
+static bool isSameSlot2Cartridge(const GbaSlot2HeaderInfo& lhs, const GbaSlot2HeaderInfo& rhs)
 {
-    return lhs.present == rhs.present
+    return lhs.inserted == rhs.inserted
+        && lhs.present == rhs.present
         && lhs.version == rhs.version
         && lhs.checksum == rhs.checksum
         && std::memcmp(lhs.gameCode, rhs.gameCode, sizeof(lhs.gameCode)) == 0
         && std::memcmp(lhs.title, rhs.title, sizeof(lhs.title)) == 0;
 }
 
-static u32 decodeStartOffset(u32 entryPoint)
+static u32 decodeGbaEntryPointOffset(u32 entryPoint)
 {
     u32 branchOffset = (entryPoint & 0x00FFFFFF) << 2;
     if (branchOffset & 0x02000000)
@@ -70,7 +75,7 @@ static u32 decodeStartOffset(u32 entryPoint)
     return static_cast<u32>(static_cast<s32>(0x08000008) + static_cast<s32>(branchOffset));
 }
 
-static const char* getRegionTextOrFallback(char regionCode, char fallback[2])
+static const char* getRegionTextOrCode(char regionCode, char fallback[2])
 {
     const char* regionText = RomHeaderUtil::GetRegionCodeText(regionCode);
     if (regionText)
@@ -84,7 +89,7 @@ static const char* getRegionTextOrFallback(char regionCode, char fallback[2])
     return fallback;
 }
 
-static void buildIdentityText(char16_t* outText, u32 outTextLength, const GbaSlot2HeaderInfo& header)
+static void buildIdentityLabelText(char16_t* outText, u32 outTextLength, const GbaSlot2HeaderInfo& header)
 {
     if (!outText || outTextLength == 0)
         return;
@@ -94,7 +99,7 @@ static void buildIdentityText(char16_t* outText, u32 outTextLength, const GbaSlo
         return;
 
     char regionFallback[2] = { 0 };
-    const char* regionText = getRegionTextOrFallback(header.gameCode[3], regionFallback);
+    const char* regionText = getRegionTextOrCode(header.gameCode[3], regionFallback);
 
     char buffer[24];
     if (regionText && regionText[0] != 0)
@@ -104,7 +109,7 @@ static void buildIdentityText(char16_t* outText, u32 outTextLength, const GbaSlo
     StringUtil::Copy(outText, buffer, outTextLength);
 }
 
-static u32 packAsciiU32(const char text[5])
+static u32 packFourCharacterCode(const char text[5])
 {
     return ((u32)(u8)text[0] << 24)
         | ((u32)(u8)text[1] << 16)
@@ -112,7 +117,7 @@ static u32 packAsciiU32(const char text[5])
         | (u32)(u8)text[3];
 }
 
-static void buildMakerCodeText(char* outText, u32 outTextLength, const GbaSlot2HeaderInfo& header)
+static void buildMakerCodeDisplayText(char* outText, u32 outTextLength, const GbaSlot2HeaderInfo& header)
 {
     if (!outText || outTextLength == 0)
         return;
@@ -129,24 +134,24 @@ static void buildMakerCodeText(char* outText, u32 outTextLength, const GbaSlot2H
     mini_snprintf(outText, outTextLength, "%04X", header.makerCodeRaw);
 }
 
-static void setLabelTextOrDash(Label2DView& label, const char* text)
+static void setValueTextOrDash(Label2DView& label, const char* text)
 {
     label.SetText((text && text[0] != 0) ? text : "-");
 }
 
-static const char* getSaveTypeDisplayLabel(const GbaSlot2CartridgeInfo& info)
+static const char* getDisplayedSaveTypeLabel(const GbaSlot2CartridgeInfo& info)
 {
     return info.saveTypeLabel[0] != 0
         ? info.saveTypeLabel
         : GetGbaSlot2SaveTypeLabel(info.saveType);
 }
 
-static void setStatusBoxText(Label2DView& label, bool ok)
+static void setStatusValueText(Label2DView& label, bool ok)
 {
     label.SetText(ok ? "OK" : "BAD");
 }
 
-static void setValueBoxPosition(Label2DView& label, bool visible, int x, int y)
+static void setInfoValuePosition(Label2DView& label, bool visible, int x, int y)
 {
     label.SetPosition(visible ? x : -320, visible ? y : -320);
 }
@@ -235,6 +240,7 @@ Slot2BottomSheetView::Slot2BottomSheetView(
 
     , _saveTypeCaptionLabel(44, 16, 10, fontRepository->GetFont(FontType::Medium7_5))
     , _saveTypeValueLabel(188, 16, 28, fontRepository->GetFont(FontType::Medium7_5))
+    , _launchGbaChip(md::sys::color::surfaceContainerHighest, materialColorScheme, fontRepository)
 {
     _titleLabel.SetText(u"Slot-2");
     AddChildTail(&_titleLabel);
@@ -298,6 +304,11 @@ Slot2BottomSheetView::Slot2BottomSheetView(
     AddChildTail(&_unusedValueLabel);
     AddChildTail(&_saveTypeCaptionLabel);
     AddChildTail(&_saveTypeValueLabel);
+    _launchGbaChip.SetText(u"Boot");
+    _launchGbaChip.SetCenteredText(true);
+    _launchGbaChip.SetMinWidth(CHIP_WIDTH);
+    _launchGbaChip.SetFixedWidth(CHIP_WIDTH);
+    AddChildTail(&_launchGbaChip);
 
     RefreshInfo();
     _detectCounter = kDetectInterval;
@@ -305,7 +316,7 @@ Slot2BottomSheetView::Slot2BottomSheetView(
 
 void Slot2BottomSheetView::SetGraphics(const ChipView::VramToken& chipVramToken)
 {
-    (void)chipVramToken;
+    _launchGbaChip.SetGraphics(chipVramToken);
 }
 
 void Slot2BottomSheetView::InitVram(const VramContext& vramContext)
@@ -322,24 +333,24 @@ void Slot2BottomSheetView::RefreshInfoLabels()
     char makerCodeText[8] = { 0 };
     const char* makerName = GetGbaMakerName(header.makerCode);
 
-    setLabelTextOrDash(_titleValueLabel, header.title);
+    setValueTextOrDash(_titleValueLabel, header.title);
 
     mini_snprintf(buffer, sizeof(buffer), "0x%08lX",
-        static_cast<unsigned long>(packAsciiU32(header.gameCode)));
+        static_cast<unsigned long>(packFourCharacterCode(header.gameCode)));
     _gameCodeValueLabel.SetText(buffer);
 
-    buildMakerCodeText(makerCodeText, sizeof(makerCodeText), header);
+    buildMakerCodeDisplayText(makerCodeText, sizeof(makerCodeText), header);
     if (makerName && makerName[0] != 0)
         mini_snprintf(makerText, sizeof(makerText), "%s (%s)", makerCodeText, makerName);
     else
         mini_snprintf(makerText, sizeof(makerText), "%s", makerCodeText);
-    setLabelTextOrDash(_makerValueLabel, makerText);
+    setValueTextOrDash(_makerValueLabel, makerText);
 
-    mini_snprintf(buffer, sizeof(buffer), "0x%08lX", static_cast<unsigned long>(decodeStartOffset(header.entryPoint)));
+    mini_snprintf(buffer, sizeof(buffer), "0x%08lX", static_cast<unsigned long>(decodeGbaEntryPointOffset(header.entryPoint)));
     _offsetValueLabel.SetText(buffer);
 
-    setStatusBoxText(_logoValueLabel, header.logoValid);
-    setStatusBoxText(_fixValueLabel, header.fixedValue == 0x96);
+    setStatusValueText(_logoValueLabel, header.logoValid);
+    setStatusValueText(_fixValueLabel, header.fixedValue == 0x96);
 
     mini_snprintf(buffer, sizeof(buffer), "%02X", header.unitCode);
     _unitValueLabel.SetText(buffer);
@@ -353,10 +364,10 @@ void Slot2BottomSheetView::RefreshInfoLabels()
 
     mini_snprintf(buffer, sizeof(buffer), "%02X / %02X", header.complement, header.computedComplement);
     _complementValueLabel.SetText(buffer);
-    setStatusBoxText(_complementStatusValueLabel, header.complement == header.computedComplement);
+    setStatusValueText(_complementStatusValueLabel, header.complement == header.computedComplement);
 
-    setStatusBoxText(_unusedValueLabel, header.unusedDataValid);
-    setLabelTextOrDash(_saveTypeValueLabel, getSaveTypeDisplayLabel(_cachedInfo));
+    setStatusValueText(_unusedValueLabel, header.unusedDataValid);
+    setValueTextOrDash(_saveTypeValueLabel, getDisplayedSaveTypeLabel(_cachedInfo));
 
     UpdateIdentityUi(_cachedInfo);
 }
@@ -383,7 +394,7 @@ void Slot2BottomSheetView::SetEmptyInfoLabels()
 void Slot2BottomSheetView::UpdateIdentityUi(const GbaSlot2CartridgeInfo& info)
 {
     char16_t identityText[28] = {};
-    buildIdentityText(identityText, sizeof(identityText) / sizeof(identityText[0]), info.header);
+    buildIdentityLabelText(identityText, sizeof(identityText) / sizeof(identityText[0]), info.header);
     _identityLabel.SetText(identityText);
 }
 
@@ -422,33 +433,60 @@ void Slot2BottomSheetView::RefreshInfo()
 
     ReadGbaSlot2HeaderInfo(header);
     if (!header.present)
+        TryDetectSlot2PeripheralInfo(header);
+
+    if (!header.inserted)
     {
         _cachedInfo = GbaSlot2CartridgeInfo();
         _hasCachedInfo = false;
         _showInfoGrid = false;
+        _showGbaLaunchChip = false;
         _saveTypeDetectionActive = false;
         ResetGbaSlot2SaveTypeDetection(_saveTypeDetectionState);
         SetEmptyInfoLabels();
         SetStatusMessage(_wasCartridgePresent
             ? "Cartridge removed"
-            : "Insert a GBA cartridge into Slot-2");
+            : "Insert a cartridge into Slot-2");
         _wasCartridgePresent = false;
         return;
     }
 
-    if (!_hasCachedInfo || !isSameCartridge(header, _cachedInfo.header))
+    _showInfoGrid = header.present;
+    _showGbaLaunchChip = header.present;
+
+    if (!header.present)
     {
         _cachedInfo = GbaSlot2CartridgeInfo();
         _cachedInfo.header = header;
         _hasCachedInfo = true;
-        _showInfoGrid = true;
+        _saveTypeDetectionActive = false;
+        ResetGbaSlot2SaveTypeDetection(_saveTypeDetectionState);
+        SetEmptyInfoLabels();
+        if (header.deviceName[0] != 0)
+        {
+            char statusText[64];
+            mini_snprintf(statusText, sizeof(statusText), "Detected: %s", header.deviceName);
+            SetStatusMessage(statusText);
+        }
+        else
+        {
+            SetStatusMessage("Non-GBA Slot-2 device detected");
+        }
+        _wasCartridgePresent = true;
+        return;
+    }
+
+    if (!_hasCachedInfo || !isSameSlot2Cartridge(header, _cachedInfo.header))
+    {
+        _cachedInfo = GbaSlot2CartridgeInfo();
+        _cachedInfo.header = header;
+        _hasCachedInfo = true;
         _saveTypeDetectionActive = true;
         ResetGbaSlot2SaveTypeDetection(_saveTypeDetectionState);
         RefreshInfoLabels();
     }
 
     SetStatusMessage("");
-    _showInfoGrid = true;
     _wasCartridgePresent = true;
 }
 
@@ -501,20 +539,23 @@ void Slot2BottomSheetView::Update()
     _unusedCaptionLabel.SetPosition(UNUSED_CAPTION_X, baseY + ROW5_Y);
     _saveTypeCaptionLabel.SetPosition(SAVE_TYPE_CAPTION_X, baseY + ROW6_Y);
 
-    setValueBoxPosition(_titleValueLabel, _showInfoGrid, titleValueX, baseY + ROW1_Y);
-    setValueBoxPosition(_gameCodeValueLabel, _showInfoGrid, gameCodeValueX, baseY + ROW2_Y);
-    setValueBoxPosition(_makerValueLabel, _showInfoGrid, makerValueX, baseY + ROW2_Y);
-    setValueBoxPosition(_offsetValueLabel, _showInfoGrid, offsetValueX, baseY + ROW3_Y);
-    setValueBoxPosition(_logoValueLabel, _showInfoGrid, logoValueX, baseY + ROW3_Y);
-    setValueBoxPosition(_fixValueLabel, _showInfoGrid, fixValueX, baseY + ROW3_Y);
-    setValueBoxPosition(_unitValueLabel, _showInfoGrid, unitValueX, baseY + ROW4_Y);
-    setValueBoxPosition(_devValueLabel, _showInfoGrid, devValueX, baseY + ROW4_Y);
-    setValueBoxPosition(_verValueLabel, _showInfoGrid, verValueX, baseY + ROW4_Y);
-    setValueBoxPosition(_checkValueLabel, _showInfoGrid, checkValueX, baseY + ROW5_Y);
-    setValueBoxPosition(_complementValueLabel, _showInfoGrid, complementValueX, baseY + ROW5_Y);
-    setValueBoxPosition(_complementStatusValueLabel, _showInfoGrid, complementStatusValueX, baseY + ROW5_Y);
-    setValueBoxPosition(_unusedValueLabel, _showInfoGrid, unusedValueX, baseY + ROW5_Y);
-    setValueBoxPosition(_saveTypeValueLabel, _showInfoGrid, saveTypeValueX, baseY + ROW6_Y);
+    setInfoValuePosition(_titleValueLabel, _showInfoGrid, titleValueX, baseY + ROW1_Y);
+    setInfoValuePosition(_gameCodeValueLabel, _showInfoGrid, gameCodeValueX, baseY + ROW2_Y);
+    setInfoValuePosition(_makerValueLabel, _showInfoGrid, makerValueX, baseY + ROW2_Y);
+    setInfoValuePosition(_offsetValueLabel, _showInfoGrid, offsetValueX, baseY + ROW3_Y);
+    setInfoValuePosition(_logoValueLabel, _showInfoGrid, logoValueX, baseY + ROW3_Y);
+    setInfoValuePosition(_fixValueLabel, _showInfoGrid, fixValueX, baseY + ROW3_Y);
+    setInfoValuePosition(_unitValueLabel, _showInfoGrid, unitValueX, baseY + ROW4_Y);
+    setInfoValuePosition(_devValueLabel, _showInfoGrid, devValueX, baseY + ROW4_Y);
+    setInfoValuePosition(_verValueLabel, _showInfoGrid, verValueX, baseY + ROW4_Y);
+    setInfoValuePosition(_checkValueLabel, _showInfoGrid, checkValueX, baseY + ROW5_Y);
+    setInfoValuePosition(_complementValueLabel, _showInfoGrid, complementValueX, baseY + ROW5_Y);
+    setInfoValuePosition(_complementStatusValueLabel, _showInfoGrid, complementStatusValueX, baseY + ROW5_Y);
+    setInfoValuePosition(_unusedValueLabel, _showInfoGrid, unusedValueX, baseY + ROW5_Y);
+    setInfoValuePosition(_saveTypeValueLabel, _showInfoGrid, saveTypeValueX, baseY + ROW6_Y);
+
+    _launchGbaChip.SetPosition(_showGbaLaunchChip ? LAUNCH_GBA_CHIP_X : -320,
+        _showGbaLaunchChip ? baseY + CHIP_Y : -320);
 }
 
 void Slot2BottomSheetView::Draw(GraphicsContext& graphicsContext)
@@ -572,7 +613,16 @@ bool Slot2BottomSheetView::HandleInput(
 {
     (void)focusManager;
 
-    if (inputProvider.Triggered(InputKey::A) || inputProvider.Triggered(InputKey::B))
+    if (inputProvider.Triggered(InputKey::A))
+    {
+        if (!_showGbaLaunchChip)
+            return false;
+
+        ActivateGbaBootChip();
+        return true;
+    }
+
+    if (inputProvider.Triggered(InputKey::B))
     {
         _romBrowserController->HideSlot2Cartridge();
         return true;
@@ -588,7 +638,10 @@ void Slot2BottomSheetView::OnDismissed()
 
 void Slot2BottomSheetView::Focus(FocusManager& focusManager)
 {
-    focusManager.Unfocus();
+    if (_showGbaLaunchChip)
+        focusManager.Focus(&_launchGbaChip);
+    else
+        focusManager.Unfocus();
 }
 
 View* Slot2BottomSheetView::MoveFocus(View* currentFocus,
@@ -598,4 +651,18 @@ View* Slot2BottomSheetView::MoveFocus(View* currentFocus,
     (void)direction;
     (void)source;
     return nullptr;
+}
+
+void Slot2BottomSheetView::ActivateGbaBootChip()
+{
+    RefreshInfo();
+
+    if (!_cachedInfo.header.inserted)
+    {
+        _romBrowserController->HideSlot2Cartridge();
+        return;
+    }
+
+    if (_showGbaLaunchChip)
+        _romBrowserController->LaunchSlot2GbaCartridge();
 }

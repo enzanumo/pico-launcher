@@ -39,6 +39,7 @@ public:
     enum AppBarButton
     {
         APP_BAR_BUTTON_BACK = 0,
+        APP_BAR_BUTTON_SLOT2,
         APP_BAR_BUTTON_FAVORITES,
         APP_BAR_BUTTON_SORT_MODE,
         APP_BAR_BUTTON_LAYOUT,
@@ -72,4 +73,5 @@ public:
     u32 _layoutIconCoverFlowVramOffset = 0;
     u32 _sortIconNameAscendingVramOffset = 0;
     u32 _sortIconNameDescendingVramOffset = 0;
+    void TryLaunchInsertedSlot2GbaCartridge();
 };
