@@ -1,7 +1,9 @@
 #include "common.h"
+#include <cstring>
 #include <nds/memory.h>
 #include <nds/system.h>
 #include "core/mini-printf.h"
+#include "GbaSlot2EepromDatabase.h"
 #include "GbaSlot2Info.h"
 
 #define GBA_ROM_BASE8 ((const vu8*)0x08000000)
@@ -12,6 +14,8 @@ constexpr u32 kMagicEepr = 0x52504545;
 constexpr u32 kMagicSram = 0x4D415253;
 constexpr u32 kMagicFlas = 0x53414C46;
 constexpr u32 kMagicH1M_ = 0x5F4D3148;
+constexpr u32 kGbaGameCodeOffset = 0xAC;
+constexpr u32 kGbaGameCodeLength = 4;
 
 namespace
 {
@@ -28,6 +32,64 @@ static void clearSaveTypeLabel(char* outSaveTypeLabel)
         return;
 
     outSaveTypeLabel[0] = 0;
+}
+
+static void readCurrentGameCode(char outGameCode[kGbaGameCodeLength + 1])
+{
+    if (!outGameCode)
+        return;
+
+    for (u32 i = 0; i < kGbaGameCodeLength; i++)
+        outGameCode[i] = (char)GBA_ROM_BASE8[kGbaGameCodeOffset + i];
+
+    outGameCode[kGbaGameCodeLength] = 0;
+}
+
+static bool isKnown64KbitEepromGameCode(const char gameCode[kGbaGameCodeLength + 1])
+{
+    if (!gameCode || gameCode[0] == 0)
+        return false;
+
+    constexpr u32 knownGameCodeCount =
+        (sizeof(GBA_SLOT2_EEPROM_64K_GAME_CODES) - 1) / kGbaGameCodeLength;
+    for (u32 i = 0; i < knownGameCodeCount; i++)
+    {
+        if (std::memcmp(
+                &GBA_SLOT2_EEPROM_64K_GAME_CODES[i * kGbaGameCodeLength],
+                gameCode,
+                kGbaGameCodeLength) == 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static void formatResolvedEepromSaveTypeLabel(
+    const char* signature,
+    char* outSaveTypeLabel,
+    u32 outSaveTypeLabelLength)
+{
+    if (!outSaveTypeLabel || outSaveTypeLabelLength == 0)
+        return;
+
+    char gameCode[kGbaGameCodeLength + 1] = { 0 };
+    readCurrentGameCode(gameCode);
+
+    // The hardcoded database only stores known 64Kbit EEPROM titles.
+    // Everything else falls back to 4Kbit.
+    const char* sizeText = isKnown64KbitEepromGameCode(gameCode)
+        ? "64Kbit"
+        : "4Kbit";
+
+    if (signature && signature[0] != 0)
+    {
+        mini_snprintf(outSaveTypeLabel, outSaveTypeLabelLength, "%s (%s)", signature, sizeText);
+        return;
+    }
+
+    mini_snprintf(outSaveTypeLabel, outSaveTypeLabelLength, "EEPROM (%s)", sizeText);
 }
 
 static bool startsWith(const char* text, const char* prefix)
@@ -129,7 +191,7 @@ static bool formatDetectedSaveTypeLabel(
             return true;
 
         case GbaSlot2SaveType::Eeprom:
-            mini_snprintf(outSaveTypeLabel, outSaveTypeLabelLength, "%s", signature);
+            formatResolvedEepromSaveTypeLabel(signature, outSaveTypeLabel, outSaveTypeLabelLength);
             return true;
 
         case GbaSlot2SaveType::None:
@@ -209,7 +271,10 @@ bool AdvanceGbaSlot2SaveTypeDetection(
     if (state.nextWordIndex >= kGbaSaveSearchWords)
     {
         outSaveType = state.hasPendingMatch ? state.pendingSaveType : GbaSlot2SaveType::None;
-        clearSaveTypeLabel(outSaveTypeLabel);
+        if (outSaveType == GbaSlot2SaveType::Eeprom)
+            formatResolvedEepromSaveTypeLabel(nullptr, outSaveTypeLabel, GBA_SLOT2_SAVE_TYPE_LABEL_LENGTH);
+        else
+            clearSaveTypeLabel(outSaveTypeLabel);
         return true;
     }
 
@@ -247,7 +312,10 @@ bool AdvanceGbaSlot2SaveTypeDetection(
     if (state.nextWordIndex >= kGbaSaveSearchWords)
     {
         outSaveType = state.hasPendingMatch ? state.pendingSaveType : GbaSlot2SaveType::None;
-        clearSaveTypeLabel(outSaveTypeLabel);
+        if (outSaveType == GbaSlot2SaveType::Eeprom)
+            formatResolvedEepromSaveTypeLabel(nullptr, outSaveTypeLabel, GBA_SLOT2_SAVE_TYPE_LABEL_LENGTH);
+        else
+            clearSaveTypeLabel(outSaveTypeLabel);
         return true;
     }
 
