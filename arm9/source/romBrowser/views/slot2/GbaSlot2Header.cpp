@@ -177,6 +177,12 @@ namespace
 
 void ReadGbaSlot2HeaderInfo(GbaSlot2HeaderInfo& outInfo)
 {
+    if (isDSiMode())
+    {
+        outInfo = GbaSlot2HeaderInfo();
+        return;
+    }
+
     sysSetCartOwner(BUS_OWNER_ARM9);
     peripheralSlot2DisableCache();
 
@@ -214,6 +220,12 @@ const char* GetGbaMakerName(const char makerCode[3])
 
 bool TryDetectSlot2PeripheralInfo(GbaSlot2HeaderInfo& outInfo)
 {
+    if (isDSiMode())
+    {
+        outInfo = GbaSlot2HeaderInfo();
+        return false;
+    }
+
     sysSetCartOwner(BUS_OWNER_ARM9);
     peripheralSlot2DisableCache();
 

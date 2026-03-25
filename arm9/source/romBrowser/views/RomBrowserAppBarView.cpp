@@ -16,6 +16,7 @@
 #include "gui/IVramManager.h"
 #include "../DisplayMode/RomBrowserDisplayMode.h"
 #include "slot2/GbaSlot2Header.h"
+#include "core/Environment.h"
 #include "RomBrowserAppBarView.h"
 #include "gui/input/InputKey.h"
 #include "gui/input/InputProvider.h"
@@ -170,9 +171,16 @@ void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
 
 void RomBrowserAppBarView::Update()
 {
-    GbaSlot2HeaderInfo slot2Header;
-    ReadGbaSlot2HeaderInfo(slot2Header);
-    _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, slot2Header.present);
+    if (Environment::IsDsiMode())
+    {
+        _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, false);
+    }
+    else
+    {
+        GbaSlot2HeaderInfo slot2Header;
+        ReadGbaSlot2HeaderInfo(slot2Header);
+        _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, slot2Header.present);
+    }
 
     _appBarView->SetButtonState(APP_BAR_BUTTON_FAVORITES,
         _viewModel->IsFavoritesViewActive()
@@ -226,6 +234,9 @@ void RomBrowserAppBarView::VBlank()
 
 void RomBrowserAppBarView::TryLaunchInsertedSlot2GbaCartridge()
 {
+    if (Environment::IsDsiMode())
+        return;
+
     GbaSlot2HeaderInfo slot2Header;
     ReadGbaSlot2HeaderInfo(slot2Header);
     if (!slot2Header.present)
