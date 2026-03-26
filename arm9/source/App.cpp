@@ -559,12 +559,10 @@ void App::HandleShowCheatsTrigger()
         return;
     }
 
-    _dialogPresenter.CloseDialog();
-
     auto cheatsViewModel = std::make_unique<CheatsViewModel>(_romBrowserController.GetTriggerFileInfo(), &_romBrowserController);
     auto cheatsDialog = std::make_unique<CheatsBottomSheetView>(
         std::move(cheatsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
-    _dialogPresenter.ShowDialog(std::move(cheatsDialog));
+    _dialogPresenter.ReplaceDialog(std::move(cheatsDialog));
 }
 
 void App::HandleHideCheatsTrigger()
@@ -578,12 +576,10 @@ void App::HandleHideCheatsTrigger()
         return;
     }
 
-    _dialogPresenter.CloseDialog();
-
     auto gameInfoDialog = std::make_unique<NdsGameDetailsBottomSheetView>(
         &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
     gameInfoDialog->SetGraphics(_chipViewVram);
-    _dialogPresenter.ShowDialog(std::move(gameInfoDialog));
+    _dialogPresenter.ReplaceDialog(std::move(gameInfoDialog));
 }
 
 void App::HandleShowCheatDescriptionTrigger()

@@ -61,6 +61,39 @@ void DialogPresenter::ShowDialog(std::unique_ptr<DialogView> dialog)
         _nextDialog = std::move(dialog);
 }
 
+void DialogPresenter::ReplaceDialog(std::unique_ptr<DialogView> dialog)
+{
+    if (!dialog)
+        return;
+
+    _nextDialog = std::move(dialog);
+
+    if (!_currentDialog)
+    {
+        if (_curState != State::Idle)
+        {
+            _curState = State::Idle;
+            _newState = State::Idle;
+            _yAnimator = Animator<int>(kHiddenY);
+        }
+        return;
+    }
+
+    if (_focusManager->IsFocusInside(_currentDialog.get()))
+        _focusManager->Unfocus();
+
+    _touchDraggingDialog = false;
+    _touchCapturedByDialogContent = false;
+    _touchStartYAnimatorValue = 0;
+    _initVram = false;
+
+    _currentDialog.reset();
+    _vramManager->SetState(_baseVramState);
+    _curState = State::Idle;
+    _newState = State::Idle;
+    _yAnimator = Animator<int>(kHiddenY);
+}
+
 void DialogPresenter::CloseDialog()
 {
     if (!_currentDialog || _curState != State::BottomSheetVisible)

@@ -20,6 +20,10 @@ public:
     /// @param dialog The dialog to show.
     void ShowDialog(std::unique_ptr<DialogView> dialog);
 
+    /// @brief Replaces the current dialog after tearing it down completely.
+    /// @param dialog The dialog to show after teardown.
+    void ReplaceDialog(std::unique_ptr<DialogView> dialog);
+
     /// @brief Closes the current dialog.
     void CloseDialog();
 
