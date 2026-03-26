@@ -10,8 +10,8 @@
 #define STATE_BIN_VERSION         1
 #define STATE_BIN_THEME_NAME_SIZE 64
 
-// Fixed-size header: version(1) + themeName(64) + rgb(3) + dark(1) + slot(4) = 73
-#define STATE_BIN_HEADER_SIZE (1 + STATE_BIN_THEME_NAME_SIZE + 1 + 1 + 1 + 1 + 4)
+// version(1) + themeName(64) + rgb(3) + dark(1) + slot(4) + debugLog(1) = 74
+#define STATE_BIN_HEADER_SIZE (1 + STATE_BIN_THEME_NAME_SIZE + 1 + 1 + 1 + 1 + 4 + 1)
 
 static u8* writeHeader(u8* p, const AppStateBin* state)
 {
@@ -31,6 +31,7 @@ static u8* writeHeader(u8* p, const AppStateBin* state)
     *p++ = state->darkTheme ? 1u : 0u;
 
     memcpy(p, &state->layoutSlot, 4); p += 4;
+    *p++ = state->debugLogFileEnabled ? 1u : 0u;
 
     return p;
 }
@@ -70,13 +71,22 @@ bool AppStateBinSerializer::Deserialize(AppStateBin* state, const char* filePath
         return false;
 
     const u32 fileSize = file->GetSize();
-    if (fileSize < STATE_BIN_HEADER_SIZE)
+    if (fileSize != STATE_BIN_HEADER_SIZE)
+        return false;
+
+    u8 version = 0;
+    u32 bytesRead = 0;
+    if (file->Read(&version, 1, bytesRead) != FR_OK || bytesRead != 1)
+        return false;
+
+    if (version != STATE_BIN_VERSION)
+        return false;
+
+    if (file->Rewind() != FR_OK)
         return false;
 
     auto buf = std::make_unique<u8[]>(STATE_BIN_HEADER_SIZE);
-    u32 bytesRead = 0;
-    if (file->Read(buf.get(), STATE_BIN_HEADER_SIZE, bytesRead) != FR_OK
-        || bytesRead != STATE_BIN_HEADER_SIZE)
+    if (file->Read(buf.get(), STATE_BIN_HEADER_SIZE, bytesRead) != FR_OK || bytesRead != STATE_BIN_HEADER_SIZE)
         return false;
 
     const u8* p = buf.get();
@@ -96,6 +106,9 @@ bool AppStateBinSerializer::Deserialize(AppStateBin* state, const char* filePath
     state->darkTheme     = *p++;
 
     memcpy(&state->layoutSlot, p, 4);
+    p += 4;
+    state->debugLogFileEnabled = *p++ ? 1u : 0u;
+
     if (state->layoutSlot < 1) state->layoutSlot = 1;
 
     return true;

@@ -12,6 +12,7 @@
 #include "cheats/UsrCheatRepositoryFactory.h"
 #include "cheats/EmptyCheatRepository.h"
 #include "cheats/PicoLoaderCheatDataFactory.h"
+#include "logger/DebugLogFile.h"
 #include "RomBrowserController.h"
 
 RomBrowserController::RomBrowserController(
@@ -177,6 +178,29 @@ void RomBrowserController::ShowDisplayInfo()
 void RomBrowserController::HideDisplayInfo()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::HideDisplayInfo);
+}
+
+void RomBrowserController::SetDebugLogFileEnabled(bool enabled)
+{
+    if (_debugLogFileEnabled == enabled)
+        return;
+
+    if (!enabled && _debugLogFileEnabled)
+        DebugLogFile::Write(LogLevel::Info, "Debug file logging disabled by user.");
+
+    _debugLogFileEnabled = enabled;
+    DebugLogFile::SetEnabled(enabled);
+
+    if (enabled)
+        DebugLogFile::Write(LogLevel::Info, "Debug file logging enabled by user.");
+
+    _saveStateBinPending = true;
+}
+
+void RomBrowserController::InitializeDebugLogFileEnabled(bool enabled)
+{
+    _debugLogFileEnabled = enabled;
+    DebugLogFile::SetEnabled(enabled);
 }
 
 void RomBrowserController::SetRomBrowserDisplaySettings(

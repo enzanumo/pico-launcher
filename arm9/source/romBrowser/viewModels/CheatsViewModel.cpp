@@ -153,12 +153,8 @@ void CheatsViewModel::Close()
 {
     if (_changed)
     {
-        _romBrowserController->GetIoTaskQueue()->Enqueue(
-            [romBrowserController = _romBrowserController, cheats = move(_cheats)] (const vu8& cancelRequested)
-            {
-                romBrowserController->GetCheatRepository().UpdateEnabledCheatsForGame(cheats);
-                return TaskResult<void>::Completed();
-            });
+        _romBrowserController->GetCheatRepository().UpdateEnabledCheatsForGame(_cheats);
+        _changed = false;
     }
 
     _romBrowserController->HideCheats();

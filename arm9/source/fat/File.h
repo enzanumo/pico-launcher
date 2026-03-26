@@ -1,16 +1,28 @@
 #pragma once
+#include <cstring>
 #include "ff.h"
 #include "FastFileRef.h"
 
 class alignas(32) File
 {
-    FIL _file;
+    FIL _file {};
+    bool _isOpen = false;
 
 public:
-    FRESULT Open(const TCHAR* path, BYTE mode) { return f_open(&_file, path, mode); }
+    FRESULT Open(const TCHAR* path, BYTE mode)
+    {
+        Close();
+        FRESULT result = f_open(&_file, path, mode);
+        _isOpen = result == FR_OK;
+        if (!_isOpen)
+            memset(&_file, 0, sizeof(_file));
+        return result;
+    }
 
-        FRESULT Open(const FastFileRef& fastFileRef, BYTE mode)
-        {
+    FRESULT Open(const FastFileRef& fastFileRef, BYTE mode)
+    {
+        Close();
+        memset(&_file, 0, sizeof(_file));
         _file.obj.fs = fastFileRef.GetFatFs();
         _file.obj.id = fastFileRef.GetFatFs()->id;
         _file.obj.sclust = fastFileRef.GetStartCluster();
@@ -25,10 +37,20 @@ public:
         _file.err = 0;
         _file.sect = 0;
         _file.fptr = 0;
+        _isOpen = true;
         return FR_OK;
-        }
+    }
 
-    FRESULT Close() { return f_close(&_file); }
+    FRESULT Close()
+    {
+        if (!_isOpen)
+            return FR_OK;
+
+        FRESULT result = f_close(&_file);
+        _isOpen = false;
+        memset(&_file, 0, sizeof(_file));
+        return result;
+    }
 
     FRESULT Read(void* buff, u32 count, u32& bytesRead)
     {
@@ -62,7 +84,7 @@ public:
         return f_lseek(&_file, CREATE_LINKMAP);
     }
 
-    File() { }
+    File() = default;
 
     ~File()
     {

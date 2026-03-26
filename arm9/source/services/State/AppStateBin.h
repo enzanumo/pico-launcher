@@ -19,4 +19,7 @@ struct AppStateBin
 
     /// Currently selected layout slot (1-based).
     u32 layoutSlot = 1;
+
+    /// File logging toggle for launcher debug messages.
+    u8 debugLogFileEnabled = 0;
 };

@@ -1318,6 +1318,11 @@ void App::LoadAppStateBin()
     {
         auto& appSettings = _appSettingsService.GetAppSettings();
         appSettings.layoutSlot = state.layoutSlot;
+        _romBrowserController.InitializeDebugLogFileEnabled(state.debugLogFileEnabled != 0);
+    }
+    else
+    {
+        _romBrowserController.InitializeDebugLogFileEnabled(false);
     }
 }
 
@@ -1331,6 +1336,7 @@ void App::SaveAppStateBinAsync()
     state.primaryColorB     = _loadedPrimaryColorB;
     state.darkTheme         = _loadedDarkTheme ? 1u : 0u;
     state.layoutSlot        = appSettings.layoutSlot;
+    state.debugLogFileEnabled = _romBrowserController.IsDebugLogFileEnabled() ? 1u : 0u;
 
     u32 length = 0;
     auto buf = _stateBinSerializer.SerializeToBuffer(&state, length);

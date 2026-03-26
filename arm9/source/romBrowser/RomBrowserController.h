@@ -86,6 +86,9 @@ public:
     void SaveSettingsNow() override;
 
     void MarkStateDirty() override { _saveStateBinPending = true; }
+    bool IsDebugLogFileEnabled() const override { return _debugLogFileEnabled; }
+    void SetDebugLogFileEnabled(bool enabled) override;
+    void InitializeDebugLogFileEnabled(bool enabled);
 
     bool ConsumeStateDirty()
     {
@@ -166,6 +169,7 @@ private:
     bool _viewModelInvalidated = false;
     bool _themeReloadRequested = false;
     bool _directMenuAccess = false;
+    bool _debugLogFileEnabled = false;
     QuickMenuAction _quickMenuAction = QuickMenuAction::None;
     std::unique_ptr<CoverRepository> _coverRepository;
     ExtensionFileTypeProvider _fileTypeProvider;
