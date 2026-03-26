@@ -90,13 +90,14 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     // , _filtersLabel(64, 16, 25, fontRepository->GetFont(FontType::Regular10))
 
 {
-    const char* currLang = _appSettingsService->GetAppSettings().language.GetString();
-    _pendingLanguageName = currLang ? currLang : "English";
-
     const char* currTheme = _appSettingsService->GetAppSettings().theme.GetString();
     _pendingThemeName = currTheme ? currTheme : "material";
 
     Localization::Initialize(_appSettingsService);
+
+    const char* currLang = _appSettingsService->GetAppSettings().language.GetString();
+    _pendingLanguageName = currLang ? currLang : "English";
+
     _titleLabel.SetText(Localization::Translate("display_settings"));
     AddChildTail(&_titleLabel);
     _layoutLabel.SetText(Localization::Translate("layout"));
@@ -220,6 +221,7 @@ void DisplaySettingsBottomSheetView::LoadLanguages()
     if (directory.Open("/_pico/extras/translations") != FR_OK)
     {
         _languageEntries[0].fileName = "English";
+        StringUtil::Copy(_languageEntries[0].displayName, u"English", 64);
         _languageCount = 1;
     }
     else
