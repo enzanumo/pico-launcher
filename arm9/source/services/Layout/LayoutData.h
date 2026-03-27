@@ -4,6 +4,7 @@
 // File path template: /_pico/extras/layouts/layoutN.bin
 #define LAYOUT_DIR_PATH         "/_pico/extras/layouts"
 #define LAYOUT_FILE_PATH_FMT    "/_pico/extras/layouts/layout%u.bin"
+#define LAYOUT_THEME_FILE_FMT   "/_pico/themes/%s/layout.bin"
 #define LAYOUT_FILE_MAGIC       "LYOT"
 #define LAYOUT_FILE_VERSION     1
 

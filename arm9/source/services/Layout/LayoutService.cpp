@@ -574,6 +574,7 @@ void LayoutService::SetCurrentSlot(u32 slot)
     if (slot < 1) slot = 1;
     if (slot > LAYOUT_MAX_SLOTS) slot = LAYOUT_MAX_SLOTS;
     _currentSlot = slot;
+    _usingThemeLayout = false;
 
     if (!LoadSlot(_currentSlot))
     {
@@ -604,4 +605,97 @@ void LayoutService::ReloadCurrentSlot()
 {
     if (!LoadSlot(_currentSlot))
         _currentLayout = LayoutData_Default();
+}
+
+bool LayoutService::LoadThemeLayout(const char* themeName)
+{
+    if (!themeName || themeName[0] == '\0')
+    {
+        LOG_DEBUG("LoadThemeLayout: no theme name provided, skipping\n");
+        return false;
+    }
+
+    char path[128];
+    mini_snprintf(path, sizeof(path), LAYOUT_THEME_FILE_FMT, themeName);
+
+    const auto file = std::make_unique<File>();
+    if (file->Open(path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+    {
+        LOG_DEBUG("LoadThemeLayout: '%s' not found\n", path);
+        return false;
+    }
+
+    u32 fileSize = file->GetSize();
+    if (fileSize < LAYOUT_HEADER_SIZE)
+    {
+        LOG_DEBUG("LoadThemeLayout: '%s' too small (%u bytes)\n", path, fileSize);
+        return false;
+    }
+
+    u32 dataSize = fileSize - LAYOUT_HEADER_SIZE;
+    if (dataSize > LAYOUT_MAX_DATA_SIZE)
+        dataSize = LAYOUT_MAX_DATA_SIZE;
+
+    u8 buf[LAYOUT_FILE_SIZE] = { 0 };
+    u32 bytesRead = 0;
+    if (file->Read(buf, LAYOUT_HEADER_SIZE + dataSize, bytesRead) != FR_OK
+        || bytesRead < LAYOUT_HEADER_SIZE)
+    {
+        LOG_DEBUG("LoadThemeLayout: read error for '%s'\n", path);
+        return false;
+    }
+
+    if (buf[0] != 'L' || buf[1] != 'Y' || buf[2] != 'O' || buf[3] != 'T')
+    {
+        LOG_DEBUG("LoadThemeLayout: invalid magic in '%s'\n", path);
+        return false;
+    }
+
+    if (buf[4] != LAYOUT_FILE_VERSION)
+    {
+        LOG_DEBUG("LoadThemeLayout: unsupported version %u in '%s'\n", buf[4], path);
+        return false;
+    }
+
+    _currentLayout = LayoutData_Default();
+    UnpackLayoutData(buf + LAYOUT_HEADER_SIZE, dataSize, _currentLayout);
+    _usingThemeLayout = true;
+    LOG_DEBUG("LoadThemeLayout: loaded theme layout from '%s' (%u data bytes)\n", path, dataSize);
+    return true;
+}
+
+bool LayoutService::SaveThemeLayout(const char* themeName)
+{
+    if (!themeName || themeName[0] == '\0')
+    {
+        LOG_DEBUG("SaveThemeLayout: no theme name provided\n");
+        return false;
+    }
+
+    char path[128];
+    mini_snprintf(path, sizeof(path), LAYOUT_THEME_FILE_FMT, themeName);
+
+    u8 buf[LAYOUT_FILE_SIZE] = { 0 };
+    buf[0] = 'L'; buf[1] = 'Y'; buf[2] = 'O'; buf[3] = 'T';
+    buf[4] = LAYOUT_FILE_VERSION;
+    PackLayoutData(_currentLayout, buf + LAYOUT_HEADER_SIZE);
+
+    const auto file = std::make_unique<File>();
+    if (file->Open(path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+    {
+        LOG_DEBUG("SaveThemeLayout: failed to open '%s' for writing\n", path);
+        return false;
+    }
+
+    u32 bytesWritten = 0;
+    if (file->Write(buf, LAYOUT_FILE_SIZE, bytesWritten) != FR_OK
+        || bytesWritten != LAYOUT_FILE_SIZE)
+    {
+        LOG_DEBUG("SaveThemeLayout: write error for '%s' (wrote %u/%u)\n", path, bytesWritten, LAYOUT_FILE_SIZE);
+        return false;
+    }
+
+    _usingThemeLayout = true;
+    LOG_DEBUG("SaveThemeLayout: saved theme layout to '%s'\n", path);
+    return true;
 }

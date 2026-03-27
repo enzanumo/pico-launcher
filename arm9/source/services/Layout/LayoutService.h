@@ -40,10 +40,23 @@ public:
     /// Reload the current slot from disk.
     void ReloadCurrentSlot();
 
+    /// Try to load layout.bin from theme folder: /_pico/themes/{themeName}/layout.bin
+    /// If valid, overrides the current layout and sets the theme-layout flag.
+    /// @return true if loaded successfully.
+    bool LoadThemeLayout(const char* themeName);
+
+    /// Save the current layout to the theme's layout.bin: /_pico/themes/{themeName}/layout.bin
+    /// @return true on success.
+    bool SaveThemeLayout(const char* themeName);
+
+    /// Returns true if the current layout was loaded from a theme's layout.bin.
+    bool IsUsingThemeLayout() const { return _usingThemeLayout; }
+
 private:
     LayoutData _currentLayout;
     u32 _currentSlot = 1;
     u32 _slotCount   = 1;
+    bool _usingThemeLayout = false;
 
     /// Scan the layouts directory to count how many layout files exist.
     void ScanSlots();

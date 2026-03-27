@@ -14,7 +14,7 @@ class LayoutEditorBottomSheetView : public BottomSheetView
 {
 public:
     /// @param appliedThemeName   The theme actually running
-    /// @param initialColorR/G/B  Primary color from state.bin 
+    /// @param initialColorR/G/B  Primary color from state.bin
     /// @param initialDarkTheme   Dark-theme flag from state.bin
     LayoutEditorBottomSheetView(
         IRomBrowserController* controller,
@@ -85,6 +85,11 @@ private:
     static constexpr int kFocusItem0      = 5;
     static constexpr int kNumVisibleItems = 8;
 
+    static constexpr int kSlotGridCols    = 3;
+    static constexpr int kSlotGridRows    = 3;
+    mutable int  _slotGridRow = 0;
+    mutable int  _slotGridCol = 0;
+
     enum class ChoiceKind : u8
     {
         None,
@@ -135,6 +140,11 @@ private:
     void        BeginChoice(ChoiceKind kind, int count, int selectedValue, int targetIdx);
     void        CancelChoice();
     void        ConfirmChoice();
+
+    bool        HasTheme() const { return _appliedThemeName.GetString()[0] != '\0'; }
+    int         GetSlotGridTotalRows() const { return HasTheme() ? kSlotGridRows + 1 : kSlotGridRows; }
+    bool        IsSlotGridThemeRow(int row) const { return HasTheme() && row == kSlotGridRows; }
+    void        InitSlotGridFromCurrent() const;
 
     void        EnsureItemFocusVisible();
     void        EnsureThemeColorLoaded() const;

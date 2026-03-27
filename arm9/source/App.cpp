@@ -317,6 +317,12 @@ void App::Run()
     StoreVramState(_vramStateBeforeThemeLoad);
     LoadTheme();
 
+    // If the loaded theme contains a valid layout.bin, use it
+    if (_layoutService.LoadThemeLayout(_effectiveThemeName.GetString()))
+    {
+        LOG_DEBUG("Using theme layout from theme '%s'\n", _effectiveThemeName.GetString());
+    }
+
     _ioTaskQueue.StartThread(1, _ioTaskThreadStack, sizeof(_ioTaskThreadStack));
     _bgTaskQueue.StartThread(2, _bgTaskThreadStack, sizeof(_bgTaskThreadStack));
 

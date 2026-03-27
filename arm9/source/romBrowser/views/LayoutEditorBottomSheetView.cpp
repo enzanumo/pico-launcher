@@ -399,6 +399,21 @@ void LayoutEditorBottomSheetView::EnsureItemFocusVisible()
     _focusRow = visualRowToFocus(focusVisual);
 }
 
+void LayoutEditorBottomSheetView::InitSlotGridFromCurrent() const
+{
+    if (_layoutService->IsUsingThemeLayout())
+    {
+        _slotGridRow = kSlotGridRows;
+        _slotGridCol = 0;
+    }
+    else
+    {
+        int slot = (int)_layoutService->GetCurrentSlot() - 1;
+        _slotGridRow = slot / kSlotGridCols;
+        _slotGridCol = slot % kSlotGridCols;
+    }
+}
+
 LayoutEditorBottomSheetView::LayoutEditorBottomSheetView(
     IRomBrowserController* controller,
     LayoutService* layoutService,
@@ -1045,9 +1060,9 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
     if (_focusRow == kFocusSlot)
     {
         kind = ChoiceKind::Slot;
-        count = LAYOUT_MAX_SLOTS;
-        selectedValue = (int)_layoutService->GetCurrentSlot() - 1;
-        if (selectedValue < 0) selectedValue = 0;
+        count = GetSlotGridTotalRows();
+        InitSlotGridFromCurrent();
+        selectedValue = _slotGridRow;
         return true;
     }
 
@@ -1129,8 +1144,16 @@ const char* LayoutEditorBottomSheetView::GetChoiceLabel(ChoiceKind kind, int cho
     {
         case ChoiceKind::Slot:
         {
-            static char slotLabel[12];
-            mini_snprintf(slotLabel, sizeof(slotLabel), "Slot %d", choiceIdx + 1);
+            static char slotLabel[32];
+            if (IsSlotGridThemeRow(choiceIdx))
+            {
+                mini_snprintf(slotLabel, sizeof(slotLabel), "T (Theme)");
+            }
+            else
+            {
+                int base = choiceIdx * kSlotGridCols + 1;
+                mini_snprintf(slotLabel, sizeof(slotLabel), "  %d    %d    %d", base, base + 1, base + 2);
+            }
             return slotLabel;
         }
         case ChoiceKind::SubMenu:
@@ -1158,7 +1181,26 @@ void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx
 
     if (kind == ChoiceKind::Slot)
     {
-        _layoutService->SetCurrentSlot((u32)(valueIdx + 1));
+        if (IsSlotGridThemeRow(_slotGridRow))
+        {
+            // Theme slot: load existing or create new layout.bin
+            if (!_layoutService->LoadThemeLayout(_appliedThemeName.GetString()))
+            {
+                // No existing layout.bin: create one with current defaults
+                _layoutService->ResetCurrentSlot();
+                _layoutService->SaveThemeLayout(_appliedThemeName.GetString());
+                LOG_DEBUG("LayoutEditor: created new theme layout for '%s'\n", _appliedThemeName.GetString());
+            }
+            else
+            {
+                LOG_DEBUG("LayoutEditor: loaded theme layout from '%s'\n", _appliedThemeName.GetString());
+            }
+        }
+        else
+        {
+            int slot = _slotGridRow * kSlotGridCols + _slotGridCol + 1;
+            _layoutService->SetCurrentSlot((u32)slot);
+        }
         EnsureItemFocusVisible();
         ClampItemScroll();
         return;
@@ -1333,7 +1375,29 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
             if (choiceIdx < _choiceCount)
             {
                 nameLabel->SetText("");
-                valueLabel->SetText(GetChoiceLabel(_choiceKind, choiceIdx));
+
+                if (_choiceKind == ChoiceKind::Slot && !IsSlotGridThemeRow(choiceIdx) && choiceIdx < kSlotGridRows)
+                {
+                    static char gridBuf[48];
+                    int base = choiceIdx * kSlotGridCols + 1;
+                    if (rowFocused)
+                    {
+                        char c0[6], c1[6], c2[6];
+                        mini_snprintf(c0, sizeof(c0), _slotGridCol == 0 ? "[%d]" : " %d ", base);
+                        mini_snprintf(c1, sizeof(c1), _slotGridCol == 1 ? "[%d]" : " %d ", base + 1);
+                        mini_snprintf(c2, sizeof(c2), _slotGridCol == 2 ? "[%d]" : " %d ", base + 2);
+                        mini_snprintf(gridBuf, sizeof(gridBuf), "%s    %s    %s", c0, c1, c2);
+                    }
+                    else
+                    {
+                        mini_snprintf(gridBuf, sizeof(gridBuf), " %d      %d      %d ", base, base + 1, base + 2);
+                    }
+                    valueLabel->SetText(gridBuf);
+                }
+                else
+                {
+                    valueLabel->SetText(GetChoiceLabel(_choiceKind, choiceIdx));
+                }
             }
             else
             {
@@ -1341,8 +1405,16 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
                 valueLabel->SetText("");
             }
 
-            nameLabel->SetPosition(LE_ITEMNAME_X + xOffset, rowY);
-            valueLabel->SetPosition(LE_ITEMVALUE_X + xOffset, rowY);
+            if (_choiceKind == ChoiceKind::Slot)
+            {
+                nameLabel->SetPosition(LE_ITEMNAME_X, rowY);
+                valueLabel->SetPosition(LE_ITEMNAME_X, rowY);
+            }
+            else
+            {
+                nameLabel->SetPosition(LE_ITEMNAME_X + xOffset, rowY);
+                valueLabel->SetPosition(LE_ITEMVALUE_X + xOffset, rowY);
+            }
         }
 
         _scrollHintLabel.SetText("");
@@ -1364,7 +1436,10 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
     {
         int rowY = _position.y + LE_ITEM_Y0_SUBMENU + topVisRow * LE_ITEM_YSTEP;
         char slotBuf[16];
-        mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[%u]" : "%u", _layoutService->GetCurrentSlot());
+        if (_layoutService->IsUsingThemeLayout())
+            mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[T]" : "T");
+        else
+            mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[%u]" : "%u", _layoutService->GetCurrentSlot());
 
         _slotLabel.SetText(slotBuf);
         _saveLabel.SetText(_focusRow == kFocusSave ? "[Save]" : "Save");
@@ -1536,6 +1611,65 @@ bool LayoutEditorBottomSheetView::HandleInput(
 
     if (_isChoosing)
     {
+        if (_choiceKind == ChoiceKind::Slot)
+        {
+            if (upPressed)
+            {
+                if (_slotGridRow > 0)
+                {
+                    _slotGridRow--;
+                    if (_slotGridCol >= kSlotGridCols)
+                        _slotGridCol = kSlotGridCols - 1;
+                }
+                _choiceSelected = _slotGridRow;
+                if (_choiceSelected < _choiceScroll)
+                    _choiceScroll = _choiceSelected;
+                return true;
+            }
+            else if (downPressed)
+            {
+                int maxRow = GetSlotGridTotalRows() - 1;
+                if (_slotGridRow < maxRow)
+                {
+                    _slotGridRow++;
+                    // Theme row has only 1 column
+                    if (IsSlotGridThemeRow(_slotGridRow))
+                        _slotGridCol = 0;
+                }
+                _choiceSelected = _slotGridRow;
+                if (_choiceSelected >= _choiceScroll + kNumVisibleItems)
+                    _choiceScroll = _choiceSelected - (kNumVisibleItems - 1);
+                return true;
+            }
+            else if (leftPressed)
+            {
+                if (!IsSlotGridThemeRow(_slotGridRow) && _slotGridCol > 0)
+                    _slotGridCol--;
+                return true;
+            }
+            else if (rightPressed)
+            {
+                if (!IsSlotGridThemeRow(_slotGridRow) && _slotGridCol < kSlotGridCols - 1)
+                    _slotGridCol++;
+                return true;
+            }
+
+            if (inputProvider.Triggered(InputKey::B))
+            {
+                CancelChoice();
+                return true;
+            }
+
+            if (inputProvider.Triggered(InputKey::A))
+            {
+                ConfirmChoice();
+                return true;
+            }
+
+            return false;
+        }
+
+        // Normal list choice navigation
         if (upPressed)
         {
             if (_choiceSelected > 0)
@@ -1683,7 +1817,21 @@ bool LayoutEditorBottomSheetView::HandleInput(
     {
         if (_focusRow == kFocusSave)
         {
-            _layoutService->SaveCurrentSlot();
+            if (_layoutService->IsUsingThemeLayout())
+            {
+                if (_layoutService->SaveThemeLayout(_appliedThemeName.GetString()))
+                {
+                    LOG_DEBUG("LayoutEditor: saved layout to theme '%s'\n", _appliedThemeName.GetString());
+                }
+                else
+                {
+                    LOG_DEBUG("LayoutEditor: failed to save layout to theme '%s'\n", _appliedThemeName.GetString());
+                }
+            }
+            else
+            {
+                _layoutService->SaveCurrentSlot();
+            }
             if (_themeColorDirty)
             {
                 if (SaveThemeColorToFile())
