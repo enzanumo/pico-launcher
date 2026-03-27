@@ -48,6 +48,8 @@
 
 #define SPLASH_FRAMES       44
 
+static constexpr const char* kFallbackThemeSettingsName = "material";
+
 static bool TryGetThemeReloadLauncherPath(const char*& outLauncherPath)
 {
     FILINFO fileInfo;
@@ -64,6 +66,19 @@ static bool TryGetThemeReloadLauncherPath(const char*& outLauncherPath)
 
     outLauncherPath = nullptr;
     return false;
+}
+
+static void PersistFallbackThemeIfNeeded(IAppSettingsService* appSettingsService)
+{
+    if (!appSettingsService)
+        return;
+
+    auto& appSettings = appSettingsService->GetAppSettings();
+    if (strcasecmp(appSettings.theme.GetString(), kFallbackThemeSettingsName) != 0)
+    {
+        appSettings.theme = kFallbackThemeSettingsName;
+        appSettingsService->Save();
+    }
 }
 
 class MaskedInputProvider final : public InputProvider
@@ -187,13 +202,15 @@ void App::LoadTheme()
     ThemeInfoFactory themeInfoFactory;
     std::unique_ptr<ThemeInfo> themeInfo;
 
-    if (strcmp(_appSettingsService.GetAppSettings().theme.GetString(), "RANDOM") == 0) 
+    if (strcmp(_appSettingsService.GetAppSettings().theme.GetString(), "RANDOM") == 0)
     {
         _themeCount = 0;
         Directory directory;
-        if (directory.Open("/_pico/themes") == FR_OK) {
+        if (directory.Open("/_pico/themes") == FR_OK)
+        {
             FILINFO fileInfo;
-            while (true) {
+            while (true)
+            {
                 if (directory.Read(&fileInfo) != FR_OK)
                     break;
                 if (fileInfo.fname[0] == 0)
@@ -207,25 +224,30 @@ void App::LoadTheme()
                 _themeNames[_themeCount++] = String<char, 64>(fileInfo.fname);
             }
         }
-        if (_themeCount > 0) {
+        if (_themeCount > 0)
+        {
             uint32_t randIdx = gRandomGenerator->NextU32(_themeCount);
             _effectiveThemeName = _themeNames[randIdx];
             themeInfo = themeInfoFactory.CreateFromThemeFolder(_effectiveThemeName.GetString());
-        } else {
+        }
+        else
+        {
             _effectiveThemeName = "";
             themeInfo = themeInfoFactory.CreateFallbackTheme();
+            PersistFallbackThemeIfNeeded(&_appSettingsService);
         }
-    } 
+    }
     else
     {
         _effectiveThemeName = _appSettingsService.GetAppSettings().theme;
         themeInfo = themeInfoFactory.CreateFromThemeFolder(_effectiveThemeName.GetString());
-    } 
+    }
 
     if (!themeInfo)
     {
         LOG_DEBUG("Failed to load theme '%s'. Using fallback theme.\n", _appSettingsService.GetAppSettings().theme.GetString());
         themeInfo = themeInfoFactory.CreateFallbackTheme();
+        PersistFallbackThemeIfNeeded(&_appSettingsService);
     }
 
     _loadedPrimaryColorR = themeInfo->GetPrimaryColor().r;
