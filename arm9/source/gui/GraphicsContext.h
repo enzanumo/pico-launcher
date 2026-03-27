@@ -50,6 +50,21 @@ public:
         return _inverseClipArea ? !_clipArea.Contains(bounds) : _clipArea.OverlapsWith(bounds);
     }
 
+    constexpr bool IsOamVisible(const Rectangle& bounds) const
+    {
+        if (!Rectangle(0, 0, 256, 192).OverlapsWith(bounds))
+            return false;
+
+        if (_inverseClipArea)
+        {
+            return !_clipArea.OverlapsWith(bounds);
+        }
+
+        return _clipArea.OverlapsWith(bounds)
+            && bounds.GetTop() >= _clipArea.GetTop()
+            && bounds.GetBottom() <= _clipArea.GetBottom();
+    }
+
     void ResetClipArea()
     {
         SetClipArea(Rectangle(0, 0, 256, 192));

@@ -32,7 +32,7 @@ public:
     void GetViewSize(int& width, int& height) const override
     {
         width = 224;
-        height = 24;
+        height = 22;
     }
 
     View* CreateView() const override

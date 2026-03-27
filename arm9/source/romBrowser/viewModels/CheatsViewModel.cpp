@@ -15,22 +15,31 @@ CheatsViewModel::CheatsViewModel(const FileInfo& romFileInfo, IRomBrowserControl
         {
             _categoryStack[0] = _cheats.get();
             _isUsrCheatDatMissing = false;
-            _state = State::DisplayCheats;
             UpdateRomCheatStatsFromTree();
+            _state = State::DisplayCheats;
         }
         else
         {
             FILINFO usrCheatFileInfo;
-            _isUsrCheatDatMissing = 
-                (f_stat("/_pico/extras/usrcheat.dat", &usrCheatFileInfo) != FR_OK) && 
+            _isUsrCheatDatMissing =
+                (f_stat("/_pico/extras/usrcheat.dat", &usrCheatFileInfo) != FR_OK) &&
                 (f_stat("/_pico/usrcheat.dat", &usrCheatFileInfo) != FR_OK);
-            _state = State::NoCheats;
             _romActiveCheatCount = 0;
             _romTotalCheatCount = 0;
+            _state = State::NoCheats;
         }
 
         return TaskResult<void>::Completed();
     });
+}
+
+CheatsViewModel::~CheatsViewModel()
+{
+    if (_loadCheatsTask.IsValid())
+    {
+        _loadCheatsTask.GetTask().Wait();
+        _loadCheatsTask.Dispose();
+    }
 }
 
 bool CheatsViewModel::ItemActivated()

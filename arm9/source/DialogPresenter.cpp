@@ -88,10 +88,9 @@ void DialogPresenter::ReplaceDialog(std::unique_ptr<DialogView> dialog)
     _initVram = false;
 
     _currentDialog.reset();
-    _vramManager->SetState(_baseVramState);
     _curState = State::Idle;
     _newState = State::Idle;
-    _yAnimator = Animator<int>(kHiddenY);
+    _yAnimator = Animator<int>(kVisibleY);
 }
 
 void DialogPresenter::CloseDialog()

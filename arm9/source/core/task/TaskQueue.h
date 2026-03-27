@@ -65,6 +65,7 @@ public:
     QueueTask(Task<T>* task, TaskQueueBase* taskQueue)
         : QueueTaskBase(task, taskQueue) { }
 
+    Task<T>& GetTask() { return (Task<T>&)*_task; }
     const Task<T>& GetTask() const { return (const Task<T>&)*_task; }
 };
 

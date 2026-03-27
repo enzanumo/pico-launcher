@@ -51,10 +51,10 @@ private:
     };
 
     std::unique_ptr<CheatsViewModel> _viewModel;
-    Label2DView _titlePrefixLabel;
     Label2DView _titleLabel;
     Label2DView _totalCLabel;
     Label2DView _statusLabel;
+    Label2DView _descriptionPreviewLabel;
     Label2DView _descriptionLabel;
     std::unique_ptr<RecyclerView> _cheatListRecycler;
     CheatsAdapter* _cheatsAdapter = nullptr;
@@ -69,17 +69,26 @@ private:
     bool _isDescriptionMode = false;
     bool _descriptionTouchDownReceived = false;
     int _descriptionModeSelectedIndex = 0;
+    int _descriptionPreviewSelectedIndex = -1;
+    bool _descriptionPreviewSelectedOnlyMode = false;
+    const CheatEntry* _descriptionPreviewCategory = nullptr;
+    const char* _descriptionPreviewSource = nullptr;
+    bool _descriptionPreviewVisible = false;
+    bool _descriptionPreviewScrollPrepared = false;
+    int _descriptionPreviewScrollCycleQ8 = 0;
+    int _descriptionPreviewScrollOffsetQ8 = 0;
+    u32 _descriptionPreviewScrollPauseFrames = 0;
+    TitleScrollPhase _descriptionPreviewScrollPhase = TitleScrollPhase::PauseAtStart;
     char16_t _wrappedDescriptionBuffer[512] = { 0 };
     char _descriptionModeTitle[128] = { 0 };
+    char _descriptionPreviewBaseText[384] = { 0 };
 
-    bool _titleHasPrefix = false;
     bool _titleScrollPrepared = false;
     int _titleScrollCycleQ8 = 0;
     int _titleScrollOffsetQ8 = 0;
     u32 _titleScrollPauseFrames = 0;
     TitleScrollPhase _titleScrollPhase = TitleScrollPhase::PauseAtStart;
     char _titleBaseText[128] = { 0 };
-    int _titlePrefixPixelWidth = 0;
 
     void UpdateTitle();
     void UpdateTotalC();
@@ -89,6 +98,11 @@ private:
     void UpdateTitleScroll(int availableWidth);
     bool TryGetSelectedItemNameAndDescription(const char*& selectedName, const char*& selectedDescription) const;
     void BuildWrappedDescriptionText(const char* description);
+    void BuildSingleLineDescriptionText(const char* description, char* outBuffer, u32 outBufferSize) const;
+    void UpdateDescriptionPreview();
+    void ResetDescriptionPreviewScroll();
+    void PrepareDescriptionPreviewScrollIfNeeded(int availableWidth);
+    void UpdateDescriptionPreviewScroll(int availableWidth);
     bool EnterDescriptionMode(FocusManager& focusManager);
     void ExitDescriptionMode(FocusManager& focusManager);
 };

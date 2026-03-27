@@ -45,7 +45,7 @@ public:
     /// @param graphicsContext The graphics context to use.
     void Draw(GraphicsContext& graphicsContext)
     {
-        if (_currentDialog)
+        if (_currentDialog && !_initVram)
             _currentDialog->Draw(graphicsContext);
     }
 
