@@ -72,6 +72,7 @@ private:
     Label2DView _consoleLabel;
     Label2DView _usrcheatLabel;
     Label2DView _touchLabel;
+    Label2DView _touchValueLabel;
 
     Label2DView _pageTitleLabel;
     Label2DView _pageSummaryLabel;

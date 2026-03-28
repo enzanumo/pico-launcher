@@ -114,7 +114,7 @@ static const char16_t* getModeValueText() { return ((PicoLoaderBootDrive)(pload_
 static const char16_t* getConsoleValueText() { return Environment::IsDsiMode() ? u"DSi / 3DS" : u"DS / DS Lite"; }
 static const char16_t* getFirmwareColorText();
 static const char16_t* getFirmwareLanguageText();
-static bool hasUsrcheatFile();
+static int getUsrcheatSource();
 static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength);
 static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength);
 static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength);
@@ -132,8 +132,9 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     , _consoleLanguageLabel(140, 16, 96, fontRepository->GetFont(FontType::Regular10))
     , _modeLabel(110, 16, 64, fontRepository->GetFont(FontType::Regular10))
     , _consoleLabel(100, 16, 64, fontRepository->GetFont(FontType::Regular10))
-    , _usrcheatLabel(115, 16, 64, fontRepository->GetFont(FontType::Regular10))
-    , _touchLabel(120, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _usrcheatLabel(220, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _touchLabel(64, 16, 16, fontRepository->GetFont(FontType::Medium10))
+    , _touchValueLabel(160, 16, 24, fontRepository->GetFont(FontType::Medium11))
     , _pageTitleLabel(220, 16, 40, fontRepository->GetFont(FontType::Medium11))
     , _pageSummaryLabel(220, 16, 56, fontRepository->GetFont(FontType::Regular10))
     , _pageStatusLabel(84, 16, 24, fontRepository->GetFont(FontType::Regular10))
@@ -182,8 +183,11 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     buildInfoLine(consoleLanguageLine, sizeof(consoleLanguageLine) / sizeof(consoleLanguageLine[0]), Localization::Translate("information_console_language"), getFirmwareLanguageText());
     buildInfoLine(modeLine, sizeof(modeLine) / sizeof(modeLine[0]), Localization::Translate("information_mode"), getModeValueText());
     buildInfoLine(consoleLine, sizeof(consoleLine) / sizeof(consoleLine[0]), Localization::Translate("information_console"), getConsoleValueText());
-    buildInfoLine(usrcheatLine, sizeof(usrcheatLine) / sizeof(usrcheatLine[0]), u"usrcheat.dat",
-        hasUsrcheatFile() ? Localization::Translate("information_usrcheat_found") : Localization::Translate("information_usrcheat_not_found"));
+    {
+        const int src = getUsrcheatSource();
+        buildInfoLine(usrcheatLine, sizeof(usrcheatLine) / sizeof(usrcheatLine[0]), u"usrcheat.dat",
+            src == 1 ? u"/_pico/extras" : src == 2 ? u"/_pico" : Localization::Translate("information_usrcheat_not_found"));
+    }
 
     _userLabel.SetText(userLine);
     _birthdayLabel.SetText(birthdayLine);
@@ -193,6 +197,7 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     _consoleLabel.SetText(consoleLine);
     _modeLabel.SetText(modeLine);
     _usrcheatLabel.SetText(usrcheatLine);
+    _touchLabel.SetText("Touch");
     UpdateTouchLabelText(0, 0);
     UpdateDebugPageText();
 
@@ -206,6 +211,7 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     AddChildTail(&_modeLabel);
     AddChildTail(&_usrcheatLabel);
     AddChildTail(&_touchLabel);
+    AddChildTail(&_touchValueLabel);
     AddChildTail(&_pageTitleLabel);
     AddChildTail(&_pageSummaryLabel);
     AddChildTail(&_pageStatusLabel);
@@ -224,14 +230,14 @@ void SettingsInfoBottomSheetView::UpdateTouchLabelText(int x, int y)
         return;
     char16_t touchLine[72];
     buildTouchLine(touchLine, sizeof(touchLine) / sizeof(touchLine[0]), x, y);
-    _touchLabel.SetText(touchLine);
+    _touchValueLabel.SetText(touchLine);
     _displayedTouchX = x;
     _displayedTouchY = y;
 }
 
 void SettingsInfoBottomSheetView::UpdateDebugPageText()
 {
-    _pageTitleLabel.SetText("Debug Logs");
+    _pageTitleLabel.SetText("Debug");
     _pageSummaryLabel.SetText("");
     _pageStatusLabel.SetText(_debugMenuSelection == 0 ? "> Status:" : "  Status:");
     _pageValueLabel.SetText(_romBrowserController->IsDebugLogFileEnabled() ? "ON" : "OFF");
@@ -298,21 +304,20 @@ static const char16_t* getFirmwareLanguageText()
     return Localization::Translate("information_unknown");
 }
 
-static bool hasUsrcheatFile()
+static int getUsrcheatSource()
 {
-    static bool s_cached = false;
-    static bool s_loaded = false;
-
-    if (s_loaded)
-        return s_cached;
+    static int s_result = -1;
+    if (s_result >= 0)
+        return s_result;
 
     FILINFO fileInfo;
-    s_cached =
-        ((f_stat("/_pico/extras/usrcheat.dat", &fileInfo) == FR_OK) && ((fileInfo.fattrib & AM_DIR) == 0)) ||
-        ((f_stat("/_pico/usrcheat.dat", &fileInfo) == FR_OK) && ((fileInfo.fattrib & AM_DIR) == 0));
-    s_loaded = true;
-
-    return s_cached;
+    if (f_stat("/_pico/extras/usrcheat.dat", &fileInfo) == FR_OK && !(fileInfo.fattrib & AM_DIR))
+        s_result = 1;
+    else if (f_stat("/_pico/usrcheat.dat", &fileInfo) == FR_OK && !(fileInfo.fattrib & AM_DIR))
+        s_result = 2;
+    else
+        s_result = 0;
+    return s_result;
 }
 
 static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength)
@@ -405,13 +410,9 @@ static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength)
 
 static void buildTouchLine(char16_t* outText, u32 outTextLength, int x, int y)
 {
-    char coords[24];
-    mini_snprintf(coords, sizeof(coords), "X:%d      Y:%d", x, y);
-
-    char16_t coords16[24];
-    copyAsciiToUtf16(coords16, sizeof(coords16) / sizeof(coords16[0]), coords);
-
-    buildInfoLine(outText, outTextLength, u"Touch", coords16);
+    char buf[24];
+    mini_snprintf(buf, sizeof(buf), "X: %03d   Y: %03d", x, y);
+    copyAsciiToUtf16(outText, outTextLength, buf);
 }
 
 void SettingsInfoBottomSheetView::SetSelectedLogFile(int index)
@@ -683,12 +684,6 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
         return;
     }
     _page = page;
-    if (_page != Page::Information)
-    {
-        _touchX = 0;
-        _touchY = 0;
-        UpdateTouchLabelText(0, 0);
-    }
     switch (_page)
     {
         case Page::DebugLogs: UpdateDebugPageText(); break;
@@ -715,14 +710,12 @@ void SettingsInfoBottomSheetView::Update()
         _consoleLanguageLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
         lineY += INFO_LINE_SPACING;
         _messageLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING + INFO_GAP;
-        _consoleLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        _modeLabel.SetPosition(INFO_RIGHT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING + INFO_GAP;
-        _usrcheatLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING + INFO_GAP;
-        _touchLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
 
+        hideLabel(_consoleLabel);
+        hideLabel(_modeLabel);
+        hideLabel(_usrcheatLabel);
+        hideLabel(_touchLabel);
+        hideLabel(_touchValueLabel);
         hideLabel(_pageTitleLabel);
         hideLabel(_pageSummaryLabel);
         hideLabel(_pageStatusLabel);
@@ -743,6 +736,7 @@ void SettingsInfoBottomSheetView::Update()
     hideLabel(_modeLabel);
     hideLabel(_usrcheatLabel);
     hideLabel(_touchLabel);
+    hideLabel(_touchValueLabel);
 
     if (_page == Page::LogViewer)
     {
@@ -765,6 +759,14 @@ void SettingsInfoBottomSheetView::Update()
         _pageStatusLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y);
         _pageValueLabel.SetPosition(DEBUG_VALUE_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y - 2);
         _pageDetailLabel1.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_OPTION_LABEL_Y);
+        int infoY = _position.y + DEBUG_OPTION_LABEL_Y + INFO_LINE_SPACING + INFO_GAP;
+        _consoleLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+        _modeLabel.SetPosition(INFO_RIGHT_LABEL_X, infoY);
+        infoY += INFO_LINE_SPACING;
+        _usrcheatLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+        infoY += INFO_LINE_SPACING + 2;
+        _touchLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+        _touchValueLabel.SetPosition(INFO_LEFT_LABEL_X + 52, infoY - 2);
         hideLabel(_pageMetaLabel);
         hideLabels(_logListEntryLabels);
         hideLabels(_logViewerLineLabels);
@@ -809,7 +811,8 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _modeLabel.SetBackgroundColor(bgColor); _modeLabel.SetForegroundColor(fgVariant);
         _consoleLabel.SetBackgroundColor(bgColor); _consoleLabel.SetForegroundColor(fgVariant);
         _usrcheatLabel.SetBackgroundColor(bgColor); _usrcheatLabel.SetForegroundColor(fgVariant);
-        _touchLabel.SetBackgroundColor(bgColor); _touchLabel.SetForegroundColor(fgVariant);
+        _touchLabel.SetBackgroundColor(bgColor); _touchLabel.SetForegroundColor(accentColor);
+        _touchValueLabel.SetBackgroundColor(bgColor); _touchValueLabel.SetForegroundColor(fgColor);
         _pageTitleLabel.SetBackgroundColor(bgColor); _pageTitleLabel.SetForegroundColor(accentColor);
         _pageSummaryLabel.SetBackgroundColor(bgColor);
         _pageSummaryLabel.SetForegroundColor(_page == Page::LogViewer ? fgColor : fgVariant);
@@ -941,28 +944,14 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
 bool SettingsInfoBottomSheetView::HandleTouch(const TouchEvent& event, FocusManager& focusManager)
 {
     (void)focusManager;
-    if (_page != Page::Information)
+    if (_page != Page::DebugLogs)
         return false;
     if (event.type == TouchEventType::Down || event.type == TouchEventType::Move)
     {
         _touchX = event.position.x;
         _touchY = event.position.y;
-        // Avoid rewriting the label every frame when the coordinates are unchanged.
         UpdateTouchLabelText(_touchX, _touchY);
-        return false;
     }
-
-    if (event.type == TouchEventType::Up)
-    {
-        _touchX = 0;
-        _touchY = 0;
-        UpdateTouchLabelText(0, 0);
-    }
-    else
-    {
-        return false;
-    }
-
     return false;
 }
 

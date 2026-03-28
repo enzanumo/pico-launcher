@@ -237,11 +237,14 @@ bool QuickMenuPresenter::HandleTouch(const TouchEvent& event, FocusManager& focu
     if (_state != State::Visible)
         return true;
 
+    _currentView->HandleTouch(event, focusManager);
+
     const auto bounds = _currentView->GetBounds();
     if (bounds.Contains(event.position) || bounds.Contains(event.startPosition))
-        return _currentView->HandleTouch(event, focusManager);
+        return true;
 
-    if (event.type == TouchEventType::Up && event.holdFrames <= 24)
+    if (_currentView->AllowDismissGestures() &&
+        event.type == TouchEventType::Up && event.holdFrames <= 24)
         _currentView->OnDismissed();
 
     return true;

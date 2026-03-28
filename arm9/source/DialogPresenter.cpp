@@ -211,8 +211,7 @@ bool DialogPresenter::HandleTouch(const TouchEvent& event, FocusManager& focusMa
 
     if (!allowDismissGestures)
     {
-        if (event.position.y >= dialogTopY || event.startPosition.y >= dialogTopY)
-            _currentDialog->HandleTouch(event, focusManager);
+        _currentDialog->HandleTouch(event, focusManager);
         return true;
     }
 
