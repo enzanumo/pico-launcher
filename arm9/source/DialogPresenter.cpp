@@ -87,10 +87,13 @@ void DialogPresenter::ReplaceDialog(std::unique_ptr<DialogView> dialog)
     _touchStartYAnimatorValue = 0;
     _initVram = false;
 
+    const int visibleY = _currentDialog->GetTargetVisibleY() > 0
+        ? _currentDialog->GetTargetVisibleY()
+        : kVisibleY;
     _currentDialog.reset();
     _curState = State::Idle;
     _newState = State::Idle;
-    _yAnimator = Animator<int>(kVisibleY);
+    _yAnimator = Animator<int>(visibleY);
 }
 
 void DialogPresenter::CloseDialog()
@@ -115,9 +118,12 @@ void DialogPresenter::Update()
                 _pendingApplyBottomSheetBg = true;
                 _pendingBottomSheetBgVisible = _useBottomSheetBg;
 
+                const int visibleY = _currentDialog->GetTargetVisibleY() > 0
+                    ? _currentDialog->GetTargetVisibleY()
+                    : kVisibleY;
                 _scrimAnimator.Goto(_scrimTargetBlend, md::sys::motion::duration::short2,
                     &md::sys::motion::easing::linear);
-                _yAnimator.Goto(kVisibleY, md::sys::motion::duration::long2,
+                _yAnimator.Goto(visibleY, md::sys::motion::duration::long2,
                     &md::sys::motion::easing::emphasizedDecelerate);
                 if (!_oldFocus)
                 {
@@ -380,9 +386,13 @@ bool DialogPresenter::ShouldBlockNonBInput() const
 
 bool DialogPresenter::CanInterruptOpeningWithB() const
 {
+    const int visibleY = _currentDialog && _currentDialog->GetTargetVisibleY() > 0
+        ? _currentDialog->GetTargetVisibleY()
+        : kVisibleY;
+
     return _currentDialog
         && _curState == State::BottomSheetVisible
         && _newState == State::BottomSheetVisible
         && !_yAnimator.IsFinished()
-        && _yAnimator.GetTargetValue() == kVisibleY;
+        && _yAnimator.GetTargetValue() == visibleY;
 }
