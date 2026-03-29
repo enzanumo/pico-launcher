@@ -376,7 +376,7 @@ inline LayoutData LayoutData_Default()
     d.fileName.x          = 18;
     d.fileName.y          = 168;
     d.fileName.font       = LAYOUT_FONT_MEDIUM7_5;
-    d.fileName.scroll     = 0;
+    d.fileName.scroll     = 1;
     d.fileName.scrollSpeed = 3;
     d.fileName.colorR     = 0;
     d.fileName.colorG     = 0;

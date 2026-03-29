@@ -45,7 +45,7 @@ public:
         u8 fileNameColorR = 0;
         u8 fileNameColorG = 0;
         u8 fileNameColorB = 0;
-        bool fileNameScrollEnabled = false;
+        bool fileNameScrollEnabled = true;
         u8 fileNameScrollSpeed = 3;
     };
 
