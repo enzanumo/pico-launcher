@@ -1,6 +1,7 @@
 #include "common.h"
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <memory>
 #include <nds/system.h>
 #include "core/Environment.h"
@@ -13,6 +14,7 @@
 #include "gui/input/TouchEvent.h"
 #include "logger/DebugLogFile.h"
 #include "picoLoaderBootstrap.h"
+#include "rtcIpc.h"
 #include "services/Localization/Localization.h"
 #include "themes/FontType.h"
 #include "themes/IFontRepository.h"
@@ -46,6 +48,8 @@
 namespace
 {
 constexpr u32 kMaxLogReadBytes = 16 * 1024;
+constexpr int kInfoRefreshIntervalFrames = 30;
+constexpr char16_t kUnknownText[] = u"Unknown";
 
 static void hideLabel(Label2DView& label) { label.SetPosition(-512, -512); }
 
@@ -79,6 +83,11 @@ bool IsLogFile(const char* fileName)
         && strcmp(fileName + nameLength - 4, ".txt") == 0;
 }
 
+static u8 bcdToDecimal(u8 bcd)
+{
+    return (u8)(((bcd >> 4) * 10) + (bcd & 0x0F));
+}
+
 static void copyAsciiToUtf16(char16_t* outText, u32 outTextLength, const char* text)
 {
     if (!outText || outTextLength == 0)
@@ -108,6 +117,49 @@ static void buildInfoLine(char16_t* outText, u32 outTextLength, const char16_t* 
     }
     outText[idx] = 0;
 }
+
+static void copyUtf16ToAsciiDebug(char* outText, u32 outTextLength, const char16_t* text)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    u32 i = 0;
+    for (; i + 1 < outTextLength && text && text[i] != 0; i++)
+    {
+        const char16_t ch = text[i];
+        outText[i] = (ch >= 32 && ch <= 126) ? (char)ch : '?';
+    }
+    outText[i] = 0;
+}
+
+static void setInfoLineText(char16_t* outText, u32 outTextLength, const char16_t* text)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    outText[0] = 0;
+    if (outTextLength <= 2)
+        return;
+
+    outText[0] = ' ';
+    outText[1] = ' ';
+    StringUtil::Copy(outText + 2, text ? text : u"", outTextLength - 2);
+}
+
+static void setInfoLineText(char16_t* outText, u32 outTextLength, const char* text)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    outText[0] = 0;
+    if (outTextLength <= 2)
+        return;
+
+    outText[0] = ' ';
+    outText[1] = ' ';
+    StringUtil::Copy(outText + 2, text ? text : "", outTextLength - 2);
+}
+
 }
 
 static const char16_t* getModeValueText() { return ((PicoLoaderBootDrive)(pload_getBootDrive() & ~PLOAD_BOOT_DRIVE_MULTIBOOT_FLAG)) == PLOAD_BOOT_DRIVE_DSI_SD ? u"DSi SD" : u"DLDI"; }
@@ -125,11 +177,19 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     : _romBrowserController(romBrowserController)
     , _materialColorScheme(materialColorScheme)
     , _titleLabel(80, 16, 25, fontRepository->GetFont(FontType::Medium11))
-    , _userLabel(85, 16, 64, fontRepository->GetFont(FontType::Regular10))
-    , _birthdayLabel(90, 16, 64, fontRepository->GetFont(FontType::Regular10))
-    , _messageLabel(210, 16, 96, fontRepository->GetFont(FontType::Regular10))
-    , _colorLabel(140, 16, 96, fontRepository->GetFont(FontType::Regular10))
-    , _consoleLanguageLabel(140, 16, 96, fontRepository->GetFont(FontType::Regular10))
+    , _infoLineLabels
+    {
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(220, 16, kInfoLineChars, fontRepository->GetFont(FontType::Regular10))
+    }
     , _modeLabel(110, 16, 64, fontRepository->GetFont(FontType::Regular10))
     , _consoleLabel(100, 16, 64, fontRepository->GetFont(FontType::Regular10))
     , _usrcheatLabel(220, 16, 64, fontRepository->GetFont(FontType::Regular10))
@@ -161,26 +221,10 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     }
 {
     _titleLabel.SetText(Localization::Translate("information"));
-    char16_t userName[24];
-    char16_t birthDate[24];
-    char16_t userMessage[32];
-    char16_t userLine[72];
-    char16_t birthdayLine[72];
-    char16_t messageLine[96];
-    char16_t colorLine[128];
-    char16_t consoleLanguageLine[128];
     char16_t modeLine[72];
     char16_t consoleLine[72];
     char16_t usrcheatLine[96];
 
-    copyUserNameFromFirmware(userName, 24);
-    copyBirthDateFromFirmware(birthDate, 24);
-    copyUserMessageFromFirmware(userMessage, 32);
-    buildInfoLine(userLine, sizeof(userLine) / sizeof(userLine[0]), Localization::Translate("information_user"), userName);
-    buildInfoLine(birthdayLine, sizeof(birthdayLine) / sizeof(birthdayLine[0]), Localization::Translate("information_birthdate"), birthDate);
-    buildInfoLine(messageLine, sizeof(messageLine) / sizeof(messageLine[0]), Localization::Translate("information_message"), userMessage);
-    buildInfoLine(colorLine, sizeof(colorLine) / sizeof(colorLine[0]), Localization::Translate("information_favorite_color"), getFirmwareColorText());
-    buildInfoLine(consoleLanguageLine, sizeof(consoleLanguageLine) / sizeof(consoleLanguageLine[0]), Localization::Translate("information_console_language"), getFirmwareLanguageText());
     buildInfoLine(modeLine, sizeof(modeLine) / sizeof(modeLine[0]), Localization::Translate("information_mode"), getModeValueText());
     buildInfoLine(consoleLine, sizeof(consoleLine) / sizeof(consoleLine[0]), Localization::Translate("information_console"), getConsoleValueText());
     {
@@ -189,24 +233,18 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
             src == 1 ? u"/_pico/extras" : src == 2 ? u"/_pico" : Localization::Translate("information_usrcheat_not_found"));
     }
 
-    _userLabel.SetText(userLine);
-    _birthdayLabel.SetText(birthdayLine);
-    _colorLabel.SetText(colorLine);
-    _consoleLanguageLabel.SetText(consoleLanguageLine);
-    _messageLabel.SetText(messageLine);
     _consoleLabel.SetText(consoleLine);
     _modeLabel.SetText(modeLine);
     _usrcheatLabel.SetText(usrcheatLine);
-    _touchLabel.SetText("Touch");
+    _touchLabel.SetText(Localization::Translate("information_touch"));
     UpdateTouchLabelText(0, 0);
     UpdateDebugPageText();
+    BuildInfoLines();
+    RefreshInfoLabels();
 
     AddChildTail(&_titleLabel);
-    AddChildTail(&_userLabel);
-    AddChildTail(&_birthdayLabel);
-    AddChildTail(&_colorLabel);
-    AddChildTail(&_consoleLanguageLabel);
-    AddChildTail(&_messageLabel);
+    for (auto& label : _infoLineLabels)
+        AddChildTail(&label);
     AddChildTail(&_consoleLabel);
     AddChildTail(&_modeLabel);
     AddChildTail(&_usrcheatLabel);
@@ -235,6 +273,150 @@ void SettingsInfoBottomSheetView::UpdateTouchLabelText(int x, int y)
     _displayedTouchY = y;
 }
 
+void SettingsInfoBottomSheetView::BuildInfoLines()
+{
+    static bool sHasLoggedInfoHash = false;
+    static u32 sLastLoggedInfoHash = 0;
+
+    memset(_infoLineTexts, 0, sizeof(_infoLineTexts));
+    _infoLineCount = 0;
+
+
+    char16_t userName[24];
+    char16_t birthDate[24];
+    char16_t userMessage[32];
+    char16_t line16[96];
+    char line8[96];
+
+    copyUserNameFromFirmware(userName, sizeof(userName) / sizeof(userName[0]));
+    copyBirthDateFromFirmware(birthDate, sizeof(birthDate) / sizeof(birthDate[0]));
+    copyUserMessageFromFirmware(userMessage, sizeof(userMessage) / sizeof(userMessage[0]));
+
+    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"User Name", userName);
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+
+    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Birthday", birthDate);
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+
+    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Message", userMessage);
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+
+    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Color", getFirmwareColorText());
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+
+    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"System Language", getFirmwareLanguageText());
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+
+    if (!Environment::IsDsiMode())
+    {
+        mini_snprintf(line8, sizeof(line8), "Start-up: %s",
+            PersonalData->autoMode ? "Auto Mode" : "Manual Mode");
+        setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
+
+        mini_snprintf(line8, sizeof(line8), "GBA Mode: %s",
+            PersonalData->gbaScreen ? "Touch Screen" : "Top Screen");
+        setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
+    }
+
+    rtc_datetime_t dateTime = {};
+    rtc_readDateTime(&dateTime);
+    mini_snprintf(line8, sizeof(line8), "%02u/%02u/%04u     %02u:%02u:%02u",
+        bcdToDecimal(dateTime.date.monthDay),
+        bcdToDecimal(dateTime.date.month),
+        2000 + bcdToDecimal(dateTime.date.year),
+        bcdToDecimal(dateTime.time.hour),
+        bcdToDecimal(dateTime.time.minute),
+        bcdToDecimal(dateTime.time.second));
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
+
+
+
+    if (_infoLineCount <= 0)
+    {
+        _infoSelection = 0;
+        _infoScroll = 0;
+        return;
+    }
+
+    if (_infoSelection < 0)
+        _infoSelection = 0;
+    if (_infoSelection >= _infoLineCount)
+        _infoSelection = _infoLineCount - 1;
+
+    const int maxScroll = std::max(0, _infoLineCount - kVisibleInfoLines);
+    if (_infoScroll > maxScroll)
+        _infoScroll = maxScroll;
+    if (_infoSelection < _infoScroll)
+        _infoScroll = _infoSelection;
+    else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
+        _infoScroll = _infoSelection - kVisibleInfoLines + 1;
+
+    u32 infoHash = 2166136261u;
+    for (int i = 0; i < _infoLineCount; i++)
+    {
+        for (int j = 0; _infoLineTexts[i][j] != 0; j++)
+        {
+            infoHash ^= (u32)_infoLineTexts[i][j];
+            infoHash *= 16777619u;
+        }
+        infoHash ^= 0xFFFFu;
+        infoHash *= 16777619u;
+    }
+
+    if (!sHasLoggedInfoHash || infoHash != sLastLoggedInfoHash)
+    {
+        LOG_DEBUG("[Information] values refreshed (%d lines)\n", _infoLineCount);
+        for (int i = 0; i < _infoLineCount; i++)
+        {
+            char debugLine[96];
+            copyUtf16ToAsciiDebug(debugLine, sizeof(debugLine), _infoLineTexts[i] + 2);
+            LOG_DEBUG("[Information] line %d = %s\n", i, debugLine);
+        }
+
+        sLastLoggedInfoHash = infoHash;
+        sHasLoggedInfoHash = true;
+    }
+}
+
+void SettingsInfoBottomSheetView::RefreshInfoLabels()
+{
+    for (int i = 0; i < _infoLineCount; i++)
+        _infoLineTexts[i][0] = (i == _infoSelection) ? '>' : ' ';
+
+    for (int i = 0; i < kVisibleInfoLines; i++)
+    {
+        const int lineIndex = _infoScroll + i;
+        if (lineIndex < _infoLineCount)
+            _infoLineLabels[i].SetText(_infoLineTexts[lineIndex]);
+        else
+            _infoLineLabels[i].SetText(u"");
+    }
+}
+
+void SettingsInfoBottomSheetView::SetInfoSelection(int index)
+{
+    if (_infoLineCount <= 0)
+    {
+        _infoSelection = 0;
+        _infoScroll = 0;
+        RefreshInfoLabels();
+        return;
+    }
+
+    if (index < 0)
+        index = 0;
+    if (index >= _infoLineCount)
+        index = _infoLineCount - 1;
+
+    _infoSelection = index;
+    if (_infoSelection < _infoScroll)
+        _infoScroll = _infoSelection;
+    else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
+        _infoScroll = _infoSelection - kVisibleInfoLines + 1;
+
+    RefreshInfoLabels();
+}
+
 void SettingsInfoBottomSheetView::UpdateDebugPageText()
 {
     _pageTitleLabel.SetText("Debug");
@@ -247,61 +429,46 @@ void SettingsInfoBottomSheetView::UpdateDebugPageText()
 
 static const char16_t* getFirmwareColorText()
 {
-    static const char* colorKeys[16] =
+    static const char16_t* const colorNames[16] =
     {
-        "information_color_gray",
-        "information_color_brown",
-        "information_color_red",
-        "information_color_pink",
-        "information_color_orange",
-        "information_color_yellow",
-        "information_color_yellow_green",
-        "information_color_green",
-        "information_color_dark_green",
-        "information_color_green_blue",
-        "information_color_light_blue",
-        "information_color_blue",
-        "information_color_dark_blue",
-        "information_color_dark_purple",
-        "information_color_purple",
-        "information_color_purple_red"
+        u"Greyish blue",
+        u"Brown",
+        u"Red",
+        u"Light pink",
+        u"Orange",
+        u"Yellow",
+        u"Lime",
+        u"Light green",
+        u"Dark green",
+        u"Turquoise",
+        u"Light blue",
+        u"Blue",
+        u"Dark blue",
+        u"Dark purple",
+        u"Light purple",
+        u"Dark pink"
     };
 
     u8 color = PersonalData->theme;
 
     if (color < 16)
-    {
-        const char16_t* value = Localization::Translate(colorKeys[color]);
-        if (value && value[0] != 0)
-            return value;
-    }
+        return colorNames[color];
 
-    return Localization::Translate("information_unknown");
+    return kUnknownText;
 }
 
 static const char16_t* getFirmwareLanguageText()
 {
-    static const char* languageKeys[7] =
+    switch ((u8)PersonalData->language)
     {
-        "information_language_japanese",
-        "information_language_english",
-        "information_language_french",
-        "information_language_german",
-        "information_language_italian",
-        "information_language_spanish",
-        "information_language_unknown"
-    };
-
-    u8 language = (u8)PersonalData->language;
-
-    if (language < 7)
-    {
-        const char16_t* value = Localization::Translate(languageKeys[language]);
-        if (value && value[0] != 0)
-            return value;
+        case 0: return u"Japanese";
+        case 1: return u"English";
+        case 2: return u"Français";
+        case 3: return u"Deutsch";
+        case 4: return u"Italiano";
+        case 5: return u"Español";  
+        default: return u"Unknow";
     }
-
-    return Localization::Translate("information_unknown");
 }
 
 static int getUsrcheatSource()
@@ -331,7 +498,7 @@ static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength)
 
     if (firmwareNameLen == 0 || firmwareNameLen > 10)
     {
-        StringUtil::Copy(outText, Localization::Translate("information_unknown"), outTextLength);
+        StringUtil::Copy(outText, kUnknownText, outTextLength);
         return;
     }
 
@@ -349,7 +516,7 @@ static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength)
 
     if (outIdx == 0)
     {
-        StringUtil::Copy(outText, Localization::Translate("information_unknown"), outTextLength);
+        StringUtil::Copy(outText, kUnknownText, outTextLength);
         return;
     }
 
@@ -382,7 +549,7 @@ static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength)
 
     if (outIdx == 0)
     {
-        StringUtil::Copy(outText, Localization::Translate("information_unknown"), outTextLength);
+        StringUtil::Copy(outText, kUnknownText, outTextLength);
         return;
     }
 
@@ -399,7 +566,7 @@ static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength)
 
     if (day == 0 || day > 31 || month == 0 || month > 12)
     {
-        StringUtil::Copy(outText, Localization::Translate("information_unknown"), outTextLength);
+        StringUtil::Copy(outText, kUnknownText, outTextLength);
         return;
     }
 
@@ -675,22 +842,42 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
 {
     if (_page == page)
     {
-        if (page == Page::DebugLogs)
-            UpdateDebugPageText();
-        else if (page == Page::LogFiles)
-            ReloadLogFiles();
-        else if (page == Page::LogViewer)
-            RefreshLogViewerLabels();
+        switch (page)
+        {
+            case Page::Information:
+                BuildInfoLines();
+                RefreshInfoLabels();
+                break;
+            case Page::DebugLogs:
+                UpdateDebugPageText();
+                break;
+            case Page::LogFiles:
+                ReloadLogFiles();
+                break;
+            case Page::LogViewer:
+                RefreshLogViewerLabels();
+                break;
+        }
         return;
     }
+
     _page = page;
     switch (_page)
     {
-        case Page::DebugLogs: UpdateDebugPageText(); break;
-        case Page::LogFiles: ReloadLogFiles(); break;
-        case Page::LogViewer: RefreshLogViewerLabels(); break;
         case Page::Information:
-        default: break;
+            _infoRefreshFramesRemaining = 0;
+            BuildInfoLines();
+            RefreshInfoLabels();
+            break;
+        case Page::DebugLogs:
+            UpdateDebugPageText();
+            break;
+        case Page::LogFiles:
+            ReloadLogFiles();
+            break;
+        case Page::LogViewer:
+            RefreshLogViewerLabels();
+            break;
     }
 }
 
@@ -701,15 +888,19 @@ void SettingsInfoBottomSheetView::Update()
 
     if (_page == Page::Information)
     {
-        int lineY = _position.y + INFO_FIRST_LABEL_Y;
-        _userLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        _birthdayLabel.SetPosition(INFO_RIGHT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING;
-        _colorLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING;
-        _consoleLanguageLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
-        lineY += INFO_LINE_SPACING;
-        _messageLabel.SetPosition(INFO_LEFT_LABEL_X, lineY);
+        if (_infoRefreshFramesRemaining <= 0)
+        {
+            BuildInfoLines();
+            RefreshInfoLabels();
+            _infoRefreshFramesRemaining = kInfoRefreshIntervalFrames;
+        }
+        else
+        {
+            _infoRefreshFramesRemaining--;
+        }
+
+        for (int i = 0; i < kVisibleInfoLines; i++)
+            _infoLineLabels[i].SetPosition(INFO_LEFT_LABEL_X, _position.y + INFO_FIRST_LABEL_Y + i * INFO_LINE_SPACING);
 
         hideLabel(_consoleLabel);
         hideLabel(_modeLabel);
@@ -727,11 +918,8 @@ void SettingsInfoBottomSheetView::Update()
         return;
     }
 
-    hideLabel(_userLabel);
-    hideLabel(_birthdayLabel);
-    hideLabel(_colorLabel);
-    hideLabel(_consoleLanguageLabel);
-    hideLabel(_messageLabel);
+    hideLabels(_infoLineLabels);
+
     hideLabel(_consoleLabel);
     hideLabel(_modeLabel);
     hideLabel(_usrcheatLabel);
@@ -778,15 +966,11 @@ void SettingsInfoBottomSheetView::Update()
     hideLabel(_pageStatusLabel);
     hideLabel(_pageValueLabel);
     hideLabel(_pageDetailLabel1);
+    hideLabel(_pageMetaLabel);
+    hideLabels(_logViewerLineLabels);
 
-    if (_page == Page::LogFiles)
-    {
-        hideLabel(_pageMetaLabel);
-        hideLabels(_logViewerLineLabels);
-        for (int i = 0; i < kVisibleLogEntries; i++)
-            _logListEntryLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
-        return;
-    }
+    for (int i = 0; i < kVisibleLogEntries; i++)
+        _logListEntryLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
 }
 
 void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
@@ -802,18 +986,31 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         auto accentColor = _materialColorScheme->primary;
         auto offColor = _materialColorScheme->outline;
 
-        _titleLabel.SetBackgroundColor(bgColor); _titleLabel.SetForegroundColor(fgColor);
-        _userLabel.SetBackgroundColor(bgColor); _userLabel.SetForegroundColor(fgVariant);
-        _birthdayLabel.SetBackgroundColor(bgColor); _birthdayLabel.SetForegroundColor(fgVariant);
-        _messageLabel.SetBackgroundColor(bgColor); _messageLabel.SetForegroundColor(fgVariant);
-        _colorLabel.SetBackgroundColor(bgColor); _colorLabel.SetForegroundColor(fgVariant);
-        _consoleLanguageLabel.SetBackgroundColor(bgColor); _consoleLanguageLabel.SetForegroundColor(fgColor);
-        _modeLabel.SetBackgroundColor(bgColor); _modeLabel.SetForegroundColor(fgVariant);
-        _consoleLabel.SetBackgroundColor(bgColor); _consoleLabel.SetForegroundColor(fgVariant);
-        _usrcheatLabel.SetBackgroundColor(bgColor); _usrcheatLabel.SetForegroundColor(fgVariant);
-        _touchLabel.SetBackgroundColor(bgColor); _touchLabel.SetForegroundColor(accentColor);
-        _touchValueLabel.SetBackgroundColor(bgColor); _touchValueLabel.SetForegroundColor(fgColor);
-        _pageTitleLabel.SetBackgroundColor(bgColor); _pageTitleLabel.SetForegroundColor(accentColor);
+        _titleLabel.SetBackgroundColor(bgColor);
+        _titleLabel.SetForegroundColor(fgColor);
+
+        for (int i = 0; i < kVisibleInfoLines; i++)
+        {
+            const int lineIndex = _infoScroll + i;
+            _infoLineLabels[i].SetBackgroundColor(bgColor);
+            _infoLineLabels[i].SetForegroundColor(
+                (_page == Page::Information && lineIndex == _infoSelection && lineIndex < _infoLineCount)
+                    ? accentColor
+                    : fgColor);
+        }
+
+        _modeLabel.SetBackgroundColor(bgColor);
+        _modeLabel.SetForegroundColor(fgVariant);
+        _consoleLabel.SetBackgroundColor(bgColor);
+        _consoleLabel.SetForegroundColor(fgVariant);
+        _usrcheatLabel.SetBackgroundColor(bgColor);
+        _usrcheatLabel.SetForegroundColor(fgVariant);
+        _touchLabel.SetBackgroundColor(bgColor);
+        _touchLabel.SetForegroundColor(accentColor);
+        _touchValueLabel.SetBackgroundColor(bgColor);
+        _touchValueLabel.SetForegroundColor(fgColor);
+        _pageTitleLabel.SetBackgroundColor(bgColor);
+        _pageTitleLabel.SetForegroundColor(accentColor);
         _pageSummaryLabel.SetBackgroundColor(bgColor);
         _pageSummaryLabel.SetForegroundColor(_page == Page::LogViewer ? fgColor : fgVariant);
         _pageStatusLabel.SetBackgroundColor(bgColor);
@@ -827,7 +1024,8 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _pageDetailLabel1.SetBackgroundColor(bgColor);
         _pageDetailLabel1.SetForegroundColor(
             (_page == Page::DebugLogs && _debugMenuSelection == 1) ? accentColor : fgVariant);
-        _pageMetaLabel.SetBackgroundColor(bgColor); _pageMetaLabel.SetForegroundColor(fgVariant);
+        _pageMetaLabel.SetBackgroundColor(bgColor);
+        _pageMetaLabel.SetForegroundColor(fgVariant);
 
         for (int i = 0; i < kVisibleLogEntries; i++)
         {
@@ -863,7 +1061,12 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                 return _romBrowserController->HideDisplayInfo(), true;
             if (inputProvider.Triggered(InputKey::R))
                 return SetPage(Page::DebugLogs), true;
+            if (inputProvider.Triggered(InputKey::DpadUp))
+                return SetInfoSelection(_infoSelection - 1), true;
+            if (inputProvider.Triggered(InputKey::DpadDown))
+                return SetInfoSelection(_infoSelection + 1), true;
             return false;
+
         case Page::DebugLogs:
             if (inputProvider.Triggered(InputKey::B))
                 return SetPage(Page::Information), true;

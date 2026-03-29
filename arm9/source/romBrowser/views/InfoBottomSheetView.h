@@ -30,6 +30,9 @@ private:
     static constexpr int kMaxLogViewerLines = 192;
     static constexpr int kVisibleLogViewerLines = 6;
     static constexpr int kLogViewerLineChars = 52;
+    static constexpr int kMaxInfoLines = 20;
+    static constexpr int kVisibleInfoLines = 10;
+    static constexpr int kInfoLineChars = 47;
 
     enum class Page
     {
@@ -46,6 +49,9 @@ private:
         u16 ftime = 0;
     };
 
+    void BuildInfoLines();
+    void RefreshInfoLabels();
+    void SetInfoSelection(int index);
     void UpdateTouchLabelText(int x, int y);
     void UpdateDebugPageText();
     void SetPage(Page page);
@@ -63,11 +69,14 @@ private:
     Page _page = Page::Information;
 
     Label2DView _titleLabel;
-    Label2DView _userLabel;
-    Label2DView _birthdayLabel;
-    Label2DView _messageLabel;
-    Label2DView _colorLabel;
-    Label2DView _consoleLanguageLabel;
+
+    std::array<Label2DView, kVisibleInfoLines> _infoLineLabels;
+    char16_t _infoLineTexts[kMaxInfoLines][kInfoLineChars + 1];
+    int _infoLineCount = 0;
+    int _infoScroll = 0;
+    int _infoSelection = 0;
+    int _infoRefreshFramesRemaining = 0;
+
     Label2DView _modeLabel;
     Label2DView _consoleLabel;
     Label2DView _usrcheatLabel;
