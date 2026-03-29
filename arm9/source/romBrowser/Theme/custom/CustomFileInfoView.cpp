@@ -213,7 +213,6 @@ void CustomFileInfoView::Draw(GraphicsContext& graphicsContext)
 
     if (_icon && GetLayoutConfig().iconVisible)
     {
-        _icon->SetObjVramOffset(_iconVramOffset);
         _icon->Draw(graphicsContext, _backgroundColor);
     }
 }

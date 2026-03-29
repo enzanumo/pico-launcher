@@ -853,6 +853,7 @@ void RomBrowserTopScreenView::Update()
             if (_selectedFileIcon)
                 _selectedFileIcon->SetAnimFrame(_viewModel->GetIconFrameCounter());
             _fileInfoView->SetIcon(std::move(_selectedFileIcon));
+            _fileInfoView->UploadIconGraphics();
 
             bool fileNameAsTitle = true;
             if (internalFileInfo)
