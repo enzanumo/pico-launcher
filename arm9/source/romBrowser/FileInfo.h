@@ -10,9 +10,10 @@ class FileInfo
 public:
     FileInfo() { }
     FileInfo(const FileInfo& fileInfo);
-    FileInfo(const TCHAR* fileName, const FileType* type, const FastFileRef& fastFileRef);
     FileInfo(const TCHAR* fileName, const FileType* type, const FastFileRef& fastFileRef,
-        const TCHAR* fullPath);
+        u8 attributes = 0);
+    FileInfo(const TCHAR* fileName, const FileType* type, const FastFileRef& fastFileRef,
+        const TCHAR* fullPath, u8 attributes = 0);
 
     FileInfo &operator=(FileInfo&& rhs)
     {
@@ -22,6 +23,7 @@ public:
             _fullPath = std::move(rhs._fullPath);
             _type = rhs._type;
             _fastFileRef = rhs._fastFileRef;
+            _attributes = rhs._attributes;
         }
 
         return *this;
@@ -38,10 +40,15 @@ public:
     }
 
     const FastFileRef& GetFastFileRef() const { return _fastFileRef; }
+    u8 GetAttributes() const { return _attributes; }
+    bool IsReadOnly() const { return _attributes & AM_RDO; }
+    bool IsHidden() const { return _attributes & AM_HID; }
+    bool IsSystem() const { return _attributes & AM_SYS; }
 
 private:
     std::unique_ptr<TCHAR[]> _name;
     std::unique_ptr<TCHAR[]> _fullPath;
     const FileType* _type;
     FastFileRef _fastFileRef;
+    u8 _attributes = 0;
 };

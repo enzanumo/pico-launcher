@@ -801,7 +801,7 @@ void App::HandleShowQuickMenuTrigger()
         {
             selectedFileInfoCopy = FileInfo(selectedFileInfo->GetFileName(),
                 selectedFileInfo->GetFileType(), selectedFileInfo->GetFastFileRef(),
-                selectedFileInfo->GetFullPath());
+                selectedFileInfo->GetFullPath(), selectedFileInfo->GetAttributes());
             _romBrowserController.SetActiveFile(selectedFileInfoCopy);
             isNdsRom = IsNdsFamilyRomFile(*selectedFileInfo);
         }

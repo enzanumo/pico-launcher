@@ -583,7 +583,8 @@ bool RomBrowserController::TryCreateFileInfoFromPath(const char* fullPath, FileI
                 return false;
             const auto* fileType = _fileTypeProvider.GetFileType(fileInfo.fname);
             outFileInfo = new FileInfo(fileInfo.fname, fileType,
-                FastFileRef(directory.GetFatFsDirectory(), &fileInfo), fullPath);
+                FastFileRef(directory.GetFatFsDirectory(), &fileInfo), fullPath,
+                fileInfo.fattrib);
             return true;
         }
     }
