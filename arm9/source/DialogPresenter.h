@@ -11,7 +11,7 @@ struct TouchEvent;
 class DialogPresenter
 {
 public:
-    /// @brief Returns a pointer to the currently active dialog (may be nullptr).
+    /// @brief Returns a pointer to the currently active top-most dialog (may be nullptr).
     DialogView* GetCurrentDialog() const { return _currentDialog.get(); }
 public:
     DialogPresenter(FocusManager* focusManager, StackVramManager* vramManager);
@@ -23,6 +23,11 @@ public:
     /// @brief Replaces the current dialog after tearing it down completely.
     /// @param dialog The dialog to show after teardown.
     void ReplaceDialog(std::unique_ptr<DialogView> dialog);
+
+    /// @brief Shows a dialog above the current one while keeping the current
+    ///        dialog visible underneath it.
+    /// @param dialog The overlay dialog to show.
+    void ShowDialogOverlay(std::unique_ptr<DialogView> dialog);
 
     /// @brief Closes the current dialog.
     void CloseDialog();
@@ -43,11 +48,7 @@ public:
 
     /// @brief If a dialog is currently being shown, draws the dialog.
     /// @param graphicsContext The graphics context to use.
-    void Draw(GraphicsContext& graphicsContext)
-    {
-        if (_currentDialog && !_initVram)
-            _currentDialog->Draw(graphicsContext);
-    }
+    void Draw(GraphicsContext& graphicsContext);
 
     /// @brief Performs vblank processes for the displayed dialog.
     void VBlank();
@@ -90,6 +91,9 @@ public:
     bool CanInterruptOpeningWithB() const;
 
 private:
+    DialogView* GetBackdropDialog() const;
+    int GetDialogVisibleY(const DialogView* dialog) const;
+    int GetBackdropY() const;
     void ApplyBottomSheetBg(bool visible);
 
 private:
@@ -103,6 +107,8 @@ private:
     FocusManager* _focusManager;
     StackVramManager* _vramManager;
     u32 _baseVramState;
+    u32 _underlyingVramState = 0;
+    std::unique_ptr<DialogView> _underlyingDialog;
     std::unique_ptr<DialogView> _currentDialog;
     std::unique_ptr<DialogView> _nextDialog;
     bool _initVram = false;

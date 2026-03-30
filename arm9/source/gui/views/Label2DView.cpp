@@ -36,6 +36,28 @@ void Label2DView::Draw(GraphicsContext& graphicsContext)
         xOffset += ((int)_width - (int)_stringWidth) / 2;
     else if (_hAlign == Alignment::End)
         xOffset += (int)_width - (int)_stringWidth;
+
+    bool hasVisibleCell = false;
+    for (u32 y = 0; y < vCellCount && !hasVisibleCell; y++)
+    {
+        for (u32 x = 0; x < hCellCount; x++)
+        {
+            Rectangle cellBounds(
+                xOffset + x * 32,
+                _position.y + y * 16,
+                32,
+                16);
+            if (graphicsContext.IsOamVisible(cellBounds))
+            {
+                hasVisibleCell = true;
+                break;
+            }
+        }
+    }
+
+    if (!hasVisibleCell)
+        return;
+
     u32 paletteRow = graphicsContext.GetPaletteManager().AllocRow(
         GradientPalette(_backgroundColor, _foregroundColor), _position.y, _position.y + _height);
     u32 i = 0;

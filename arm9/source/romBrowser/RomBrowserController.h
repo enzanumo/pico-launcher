@@ -47,6 +47,16 @@ public:
         _directMenuAccess = false;
         return v;
     }
+    void RequestFirmwareUserSettingsEdit(int fieldId) override
+    {
+        _pendingFirmwareUserSettingsEdit = fieldId;
+    }
+    int ConsumeFirmwareUserSettingsEditRequest() override
+    {
+        int v = _pendingFirmwareUserSettingsEdit;
+        _pendingFirmwareUserSettingsEdit = kNoFirmwareEditRequest;
+        return v;
+    }
     void ShowDisplaySettings() override;
     void HideDisplaySettings() override;
     void ShowDisplayInfo() override;
@@ -170,6 +180,7 @@ private:
     bool _themeReloadRequested = false;
     bool _directMenuAccess = false;
     bool _debugLogFileEnabled = false;
+    int _pendingFirmwareUserSettingsEdit = kNoFirmwareEditRequest;
     QuickMenuAction _quickMenuAction = QuickMenuAction::None;
     std::unique_ptr<CoverRepository> _coverRepository;
     ExtensionFileTypeProvider _fileTypeProvider;

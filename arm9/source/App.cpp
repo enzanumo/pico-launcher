@@ -1190,6 +1190,9 @@ void App::Update()
     _dialogPresenter.Update();
     _quickMenuPresenter.Update();
 
+    PollFirmwareUserSettingsEditRequest();
+    PollFirmwareUserSettingsEditResult();
+
     if (_pendingDialog != PendingDialog::None && _quickMenuPresenter.IsIdle())
     {
         ShowPendingDialog();

@@ -193,6 +193,18 @@ private:
     u8 _loadedPrimaryColorB = 0xFF;
     bool _loadedDarkTheme = false;
 
+    struct FirmwareUserSettingsEditState
+    {
+        int requestedField = IRomBrowserController::kNoFirmwareEditRequest;
+        int birthdayPhase = 0; // 0=day, 1=month
+        u8 pendingBirthdayDay = 0;
+    };
+
+    FirmwareUserSettingsEditState _firmwareUserSettingsEditState;
+    void PollFirmwareUserSettingsEditRequest();
+    void PollFirmwareUserSettingsEditResult();
+    void ApplyFirmwareUserSettingsEditResult(int fieldId, const char16_t* text, int len);
+
     static constexpr const char* kStateBinPath = "/_pico/extras/state.bin";
     static constexpr const char* kFavoritesBinPath = "/_pico/extras/favorites.bin";
 

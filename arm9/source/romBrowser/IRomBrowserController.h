@@ -15,6 +15,20 @@ class IRomBrowserController
 public:
     virtual ~IRomBrowserController() = 0;
 
+    enum FirmwareUserSettingsFieldId
+    {
+        kFirmwareUserNameField = 0,   // PERSONAL_DATA::name
+        kFirmwareBirthdayField = 1,   // PERSONAL_DATA::birthDay / birthMonth
+        kFirmwareMessageField = 2,    // PERSONAL_DATA::message
+        kFirmwareThemeField = 3,      // PERSONAL_DATA::theme
+        kFirmwareLanguageField = 4,   // PERSONAL_DATA::language
+        kFirmwareAutoModeField = 5,   // PERSONAL_DATA::autoMode
+        kFirmwareGbaScreenField = 6   // PERSONAL_DATA::gbaScreen
+    };
+
+    static constexpr int kNoFirmwareEditRequest = -1;
+    static constexpr int kFirmwareWriteOnlyRequest = -2;
+
     virtual void NavigateUp() = 0;
     virtual void NavigateToPath(const TCHAR* name) = 0;
     virtual void LaunchFile(const FileInfo& fileInfo) = 0;
@@ -82,6 +96,11 @@ public:
 
     virtual void SetDirectMenuAccess(bool direct) = 0;
     virtual bool ConsumeDirectMenuAccess() = 0;
+
+    /// @brief Requests editing of a PERSONAL_DATA field from the firmware settings UI.
+    virtual void RequestFirmwareUserSettingsEdit(int fieldId) = 0;
+    /// @brief Returns the pending firmware settings edit request, or kNoFirmwareEditRequest if none.
+    virtual int ConsumeFirmwareUserSettingsEditRequest() = 0;
 
     virtual const FileInfo& GetTriggerFileInfo() const = 0;
     virtual void SetActiveFile(const FileInfo& fileInfo) = 0;

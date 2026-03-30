@@ -43,11 +43,29 @@ public:
         _inverseClipArea = inverse;
     }
 
+    void SetForcedClipArea(const Rectangle& clipArea)
+    {
+        _forcedClipArea = clipArea;
+        _hasForcedClipArea = true;
+    }
+
+    void ClearForcedClipArea()
+    {
+        _hasForcedClipArea = false;
+    }
+
     constexpr bool IsVisible(const Rectangle& bounds) const
     {
         if (!Rectangle(0, 0, 256, 192).OverlapsWith(bounds))
             return false;
-        return _inverseClipArea ? !_clipArea.Contains(bounds) : _clipArea.OverlapsWith(bounds);
+
+        const bool visible = _inverseClipArea
+            ? !_clipArea.Contains(bounds)
+            : _clipArea.OverlapsWith(bounds);
+        if (!visible)
+            return false;
+
+        return !_hasForcedClipArea || _forcedClipArea.OverlapsWith(bounds);
     }
 
     constexpr bool IsOamVisible(const Rectangle& bounds) const
@@ -60,9 +78,16 @@ public:
             return !_clipArea.OverlapsWith(bounds);
         }
 
-        return _clipArea.OverlapsWith(bounds)
+        const bool visible = _clipArea.OverlapsWith(bounds)
             && bounds.GetTop() >= _clipArea.GetTop()
             && bounds.GetBottom() <= _clipArea.GetBottom();
+        if (!visible)
+            return false;
+
+        return !_hasForcedClipArea
+            || (_forcedClipArea.OverlapsWith(bounds)
+                && bounds.GetTop() >= _forcedClipArea.GetTop()
+                && bounds.GetBottom() <= _forcedClipArea.GetBottom());
     }
 
     void ResetClipArea()
@@ -78,5 +103,7 @@ private:
     PaletteManager* _paletteManager;
     const Rgb6Palette* _rgb6Palette;
     Rectangle _clipArea;
+    Rectangle _forcedClipArea = Rectangle(0, 0, 256, 192);
     bool _inverseClipArea = false;
+    bool _hasForcedClipArea = false;
 };

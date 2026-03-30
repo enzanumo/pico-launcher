@@ -26,6 +26,7 @@
 #include "sharedMemory.h"
 #include "ipcServices/DsiSdIpcService.h"
 #include "ipcServices/DldiIpcService.h"
+#include "ipcServices/FirmwareIpcService.h"
 #include "ipcServices/SoundIpcService.h"
 #include "ipcServices/RtcIpcService.h"
 #include "ExitMode.h"
@@ -39,6 +40,7 @@ static ThreadSafeLogger sThreadSafeLogger = ThreadSafeLogger(std::unique_ptr<ILo
 
 static DsiSdIpcService sDsiSdIpcService;
 static DldiIpcService sDldiIpcService;
+static FirmwareIpcService sFirmwareIpcService;
 static SoundIpcService sSoundIpcService;
 static RtcIpcService sRtcIpcService;
 
@@ -450,6 +452,7 @@ static void initializeArm7()
     }
 
     sDldiIpcService.Start();
+    sFirmwareIpcService.Start();
     pload_init();
 
     snd_setMasterVolume(127);

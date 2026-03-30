@@ -4,14 +4,19 @@
 #include <cstring>
 #include <memory>
 #include <nds/system.h>
+#include "core/math/ColorConverter.h"
 #include "core/Environment.h"
 #include "core/StringUtil.h"
 #include "core/mini-printf.h"
 #include "fat/Directory.h"
 #include "fat/File.h"
 #include "gui/GraphicsContext.h"
+#include "gui/IVramManager.h"
+#include "gui/OamBuilder.h"
+#include "gui/VramContext.h"
 #include "gui/input/InputProvider.h"
 #include "gui/input/TouchEvent.h"
+#include "gui/palette/DirectPalette.h"
 #include "logger/DebugLogFile.h"
 #include "picoLoaderBootstrap.h"
 #include "rtcIpc.h"
@@ -45,11 +50,125 @@
 #define VIEWER_META_LABEL_Y      40
 #define VIEWER_LINE1_LABEL_Y     56
 
+#define STARTUP_HINT_TEXT_X     125
+#define STARTUP_HINT_TEXT_W     126
+#define STARTUP_HINT_LINE1_Y     9
+#define STARTUP_HINT_LINE_SPACING 10
+
 namespace
 {
 constexpr u32 kMaxLogReadBytes = 16 * 1024;
 constexpr int kInfoRefreshIntervalFrames = 30;
 constexpr char16_t kUnknownText[] = u"Unknown";
+constexpr int kColorPickerGridPanelX = 22;
+constexpr int kColorPickerGridPanelY = 28;
+constexpr int kColorPickerGridPanelW = 120;
+constexpr int kColorPickerGridPanelH = 120;
+constexpr int kColorPickerGridX = 32;
+constexpr int kColorPickerGridY = 40;
+constexpr int kColorPickerCellStrideX = 28;
+constexpr int kColorPickerCellStrideY = 28;
+constexpr int kColorPickerNameX = 150;
+constexpr int kColorPickerNameY = 36;
+constexpr int kColorPickerPreviewX = 184;
+constexpr int kColorPickerPreviewY = 70;
+constexpr int kColorPickerPreviewPanelW = 32;
+constexpr int kColorPickerPreviewPanelH = 32;
+constexpr int kColorPickerSwatchW = 16;
+constexpr int kColorPickerSwatchH = 16;
+constexpr int kColorPickerSwatchTileBytes = (kColorPickerSwatchW * kColorPickerSwatchH) >> 1;
+constexpr int kColorPickerPreviewPanelTileBytes = (kColorPickerPreviewPanelW * kColorPickerPreviewPanelH) >> 1;
+
+struct DsColor
+{
+    u8 r, g, b;
+};
+
+static constexpr DsColor kPickerDsColors[16] =
+{
+    { 106, 135, 155 },
+    { 168,  82,  19 },
+    { 222,  16,  16 },
+    { 248, 152, 248 },
+    { 248, 120,  32 },
+    { 248, 224,  16 },
+    { 184, 248,  24 },
+    {   0, 248,   0 },
+    {   0, 152, 104 },
+    {  88, 224, 144 },
+    {   0, 184, 248 },
+    {   0, 104, 240 },
+    {   0,   0, 168 },
+    { 104,  24, 168 },
+    { 200,  24, 200 },
+    { 248,   0, 168 },
+};
+
+static constexpr const char* kPickerColorNames[16] =
+{
+    "Greyish blue", "Brown", "Red", "Light pink",
+    "Orange", "Yellow", "Lime", "Light green",
+    "Dark green", "Green-Blue", "Light blue", "Blue",
+    "Dark blue", "Dark purple", "Light purple", "Dark pink"
+};
+
+static constexpr int kPickerGridToLang[6] = { 1, 3, 2, 5, 4, 0 };
+static constexpr const char* kPickerLangNames[6] =
+{
+    "English", "Deutsch",
+    "Francais", "Espanol",
+    "Italiano", "Japanese"
+};
+
+int langToGrid(int langIndex)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        if (kPickerGridToLang[i] == langIndex)
+            return i;
+    }
+    return 0;
+}
+
+static void setSwatchTilePixel(u8* buf, int sprW, int x, int y, u8 c)
+{
+    int ti = (y >> 3) * (sprW >> 3) + (x >> 3);
+    int off = ti * 32 + (y & 7) * 4 + ((x & 7) >> 1);
+    if (x & 1) buf[off] = (buf[off] & 0x0F) | (c << 4);
+    else        buf[off] = (buf[off] & 0xF0) | c;
+}
+
+static void fillSpriteRect(u8* buf, int sprW, int sprH, int left, int top, int right, int bottom, u8 c)
+{
+    const int clampedLeft = std::max(0, left);
+    const int clampedTop = std::max(0, top);
+    const int clampedRight = std::min(sprW, right);
+    const int clampedBottom = std::min(sprH, bottom);
+
+    for (int y = clampedTop; y < clampedBottom; y++)
+    {
+        for (int x = clampedLeft; x < clampedRight; x++)
+            setSwatchTilePixel(buf, sprW, x, y, c);
+    }
+}
+
+static void fillSpriteInset(u8* buf, int sprW, int sprH, int inset, u8 c)
+{
+    fillSpriteRect(buf, sprW, sprH, inset, inset, sprW - inset, sprH - inset, c);
+}
+
+static void strokeSprite(u8* buf, int sprW, int sprH, u8 c)
+{
+    fillSpriteRect(buf, sprW, sprH, 0, 0, sprW, 1, c);
+    fillSpriteRect(buf, sprW, sprH, 0, sprH - 1, sprW, sprH, c);
+    fillSpriteRect(buf, sprW, sprH, 0, 0, 1, sprH, c);
+    fillSpriteRect(buf, sprW, sprH, sprW - 1, 0, sprW, sprH, c);
+}
+
+static Rgb<8, 8, 8> toRgb888(const DsColor& color)
+{
+    return Rgb<8, 8, 8>(color.r, color.g, color.b);
+}
 
 static void hideLabel(Label2DView& label) { label.SetPosition(-512, -512); }
 
@@ -172,8 +291,594 @@ static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength);
 static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength);
 static void buildTouchLine(char16_t* outText, u32 outTextLength, int x, int y);
 
+ColorPickerBottomSheetView::ColorPickerBottomSheetView(
+    const MaterialColorScheme* materialColorScheme,
+    const IFontRepository* fontRepository,
+    int initialSelection)
+    : _materialColorScheme(materialColorScheme)
+    , _titleLabel(220, 16, 25, fontRepository->GetFont(FontType::Medium11))
+    , _colorLabels
+    {
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
+        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10))
+    }
+    , _previewLabel(96, 16, 18, fontRepository->GetFont(FontType::Medium10))
+{
+    if (initialSelection >= 0 && initialSelection < kColorCount)
+    {
+        _cursorRow = initialSelection / kCols;
+        _cursorCol = initialSelection % kCols;
+    }
+
+    _titleLabel.SetText("Select Color");
+    _previewLabel.SetHorizontalAlignment(Alignment::Center);
+
+    AddChildTail(&_titleLabel);
+    AddChildTail(&_previewLabel);
+
+    RefreshLabels();
+}
+
+void ColorPickerBottomSheetView::RefreshLabels()
+{
+    const int sel = _cursorRow * kCols + _cursorCol;
+    _previewLabel.SetText(kPickerColorNames[sel]);
+    for (int i = 0; i < kColorCount; i++)
+        _colorLabels[i].SetText("");
+}
+
+void ColorPickerBottomSheetView::InitVram(const VramContext& vramContext)
+{
+    BottomSheetView::InitVram(vramContext);
+
+    auto* objVramManager = vramContext.GetObjVramManager();
+    if (!objVramManager)
+        return;
+
+    u8 swatchFill[kColorPickerSwatchTileBytes];
+    memset(swatchFill, 0, sizeof(swatchFill));
+    fillSpriteInset(swatchFill, kColorPickerSwatchW, kColorPickerSwatchH, 2, 15);
+
+    u8 swatchBorder[kColorPickerSwatchTileBytes];
+    memset(swatchBorder, 0, sizeof(swatchBorder));
+    strokeSprite(swatchBorder, kColorPickerSwatchW, kColorPickerSwatchH, 15);
+
+    static constexpr int kColorPickerGridPanelTileBytes = (64 * 64) >> 1;
+    u8 gridPanelFill[kColorPickerGridPanelTileBytes];
+    memset(gridPanelFill, 0, sizeof(gridPanelFill));
+    fillSpriteRect(gridPanelFill, 64, 64, 0, 0, 64, 64, 15);
+
+    u8 gridPanelBorder[kColorPickerGridPanelTileBytes];
+    memset(gridPanelBorder, 0, sizeof(gridPanelBorder));
+    strokeSprite(gridPanelBorder, 64, 64, 15);
+
+    u8 previewPanelFill[kColorPickerPreviewPanelTileBytes];
+    memset(previewPanelFill, 0, sizeof(previewPanelFill));
+    fillSpriteRect(previewPanelFill, kColorPickerPreviewPanelW, kColorPickerPreviewPanelH, 0, 0,
+        kColorPickerPreviewPanelW, kColorPickerPreviewPanelH, 13);
+    strokeSprite(previewPanelFill, kColorPickerPreviewPanelW, kColorPickerPreviewPanelH, 14);
+    fillSpriteRect(previewPanelFill, kColorPickerPreviewPanelW, kColorPickerPreviewPanelH, 4, 4,
+        kColorPickerPreviewPanelW - 4, kColorPickerPreviewPanelH - 4, 15);
+
+    _swatchFillVramOff = objVramManager->Alloc(sizeof(swatchFill));
+    memcpy((void*)objVramManager->GetVramAddress(_swatchFillVramOff), swatchFill, sizeof(swatchFill));
+
+    _swatchBorderVramOff = objVramManager->Alloc(sizeof(swatchBorder));
+    memcpy((void*)objVramManager->GetVramAddress(_swatchBorderVramOff), swatchBorder, sizeof(swatchBorder));
+
+    _gridPanelFillVramOff = objVramManager->Alloc(sizeof(gridPanelFill));
+    memcpy((void*)objVramManager->GetVramAddress(_gridPanelFillVramOff), gridPanelFill, sizeof(gridPanelFill));
+
+    _gridPanelBorderVramOff = objVramManager->Alloc(sizeof(gridPanelBorder));
+    memcpy((void*)objVramManager->GetVramAddress(_gridPanelBorderVramOff), gridPanelBorder, sizeof(gridPanelBorder));
+
+    _previewPanelFillVramOff = objVramManager->Alloc(sizeof(previewPanelFill));
+    memcpy((void*)objVramManager->GetVramAddress(_previewPanelFillVramOff), previewPanelFill, sizeof(previewPanelFill));
+}
+
+void ColorPickerBottomSheetView::Update()
+{
+    static constexpr int kTitleX = 15;
+    static constexpr int kTitleY = 6;
+
+    BottomSheetView::Update();
+
+    _titleLabel.SetPosition(kTitleX, _position.y + kTitleY);
+
+    for (int r = 0; r < kRows; r++)
+    {
+        for (int c = 0; c < kCols; c++)
+        {
+            const int idx = r * kCols + c;
+            _colorLabels[idx].SetPosition(
+                kColorPickerGridX + c * kColorPickerCellStrideX,
+                _position.y + kColorPickerGridY + r * kColorPickerCellStrideY);
+        }
+    }
+
+    _previewLabel.SetPosition(kColorPickerNameX, _position.y + kColorPickerNameY);
+}
+
+void ColorPickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
+{
+    graphicsContext.SetClipArea(GetBounds());
+    const u32 oldPrio = graphicsContext.SetPriority(1);
+
+    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    const auto fgColor = _materialColorScheme->onSurface;
+    const auto borderColor = _materialColorScheme->onSurface;
+    const auto panelFillColor = _materialColorScheme->surfaceContainerHighest;
+    const auto panelBorderColor = _materialColorScheme->outline;
+
+    _titleLabel.SetBackgroundColor(bgColor);
+    _titleLabel.SetForegroundColor(fgColor);
+    _previewLabel.SetBackgroundColor(bgColor);
+    const int sel = _cursorRow * kCols + _cursorCol;
+    _previewLabel.SetForegroundColor(toRgb888(kPickerDsColors[sel]));
+
+    u16 panelFillPalette[16] = {};
+    panelFillPalette[15] = ColorConverter::ToGBGR565(panelFillColor);
+    const u32 gridPanelFillPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+        DirectPalette(panelFillPalette),
+        _position.y + kColorPickerGridPanelY,
+        _position.y + kColorPickerGridPanelY + kColorPickerGridPanelH);
+
+    u16 panelBorderPalette[16] = {};
+    panelBorderPalette[15] = ColorConverter::ToGBGR565(panelBorderColor);
+    const u32 gridPanelBorderPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+        DirectPalette(panelBorderPalette),
+        _position.y + kColorPickerGridPanelY,
+        _position.y + kColorPickerGridPanelY + kColorPickerGridPanelH);
+
+    {
+        auto panelOam = graphicsContext.GetOamManager().AllocOams(8);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX,
+                _position.y + kColorPickerGridPanelY,
+                _gridPanelFillVramOff >> 7)
+            .WithPalette16(gridPanelFillPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[0]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX + 56,
+                _position.y + kColorPickerGridPanelY,
+                _gridPanelFillVramOff >> 7)
+            .WithPalette16(gridPanelFillPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[1]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX,
+                _position.y + kColorPickerGridPanelY + 56,
+                _gridPanelFillVramOff >> 7)
+            .WithPalette16(gridPanelFillPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[2]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX + 56,
+                _position.y + kColorPickerGridPanelY + 56,
+                _gridPanelFillVramOff >> 7)
+            .WithPalette16(gridPanelFillPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[3]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX,
+                _position.y + kColorPickerGridPanelY,
+                _gridPanelBorderVramOff >> 7)
+            .WithPalette16(gridPanelBorderPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[4]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX + 56,
+                _position.y + kColorPickerGridPanelY,
+                _gridPanelBorderVramOff >> 7)
+            .WithPalette16(gridPanelBorderPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[5]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX,
+                _position.y + kColorPickerGridPanelY + 56,
+                _gridPanelBorderVramOff >> 7)
+            .WithPalette16(gridPanelBorderPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[6]);
+        OamBuilder::OamWithSize<64, 64>(
+                kColorPickerGridPanelX + 56,
+                _position.y + kColorPickerGridPanelY + 56,
+                _gridPanelBorderVramOff >> 7)
+            .WithPalette16(gridPanelBorderPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(panelOam[7]);
+    }
+
+    u16 selectedBorderPalette[16] = {};
+    selectedBorderPalette[15] = ColorConverter::ToGBGR565(borderColor);
+    const u32 selectedBorderPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+        DirectPalette(selectedBorderPalette),
+        _position.y + kColorPickerGridY,
+        _position.y + kColorPickerGridY + kColorPickerGridPanelH);
+
+    for (int i = 0; i < kColorCount; i++)
+    {
+        const auto& dc = kPickerDsColors[i];
+        const Rgb<8, 8, 8> cellBg = toRgb888(dc);
+        const Point& swatchPos = _colorLabels[i].GetPosition();
+
+        u16 palette[16] = {};
+        palette[15] = ColorConverter::ToGBGR565(cellBg);
+        const u32 fillPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+            DirectPalette(palette), swatchPos.y, swatchPos.y + kColorPickerSwatchH);
+
+        auto swatchOam = graphicsContext.GetOamManager().AllocOams(1);
+        OamBuilder::OamWithSize<16, 16>(
+                swatchPos.x,
+                swatchPos.y,
+                _swatchFillVramOff >> 7)
+            .WithPalette16(fillPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(swatchOam[0]);
+
+        if (i == sel)
+        {
+            auto borderOam = graphicsContext.GetOamManager().AllocOams(1);
+            OamBuilder::OamWithSize<16, 16>(
+                    swatchPos.x,
+                    swatchPos.y,
+                    _swatchBorderVramOff >> 7)
+                .WithPalette16(selectedBorderPaletteRow)
+                .WithPriority(graphicsContext.GetPriority())
+                .Build(borderOam[0]);
+        }
+    }
+
+    {
+        u16 previewPalette[16] = {};
+        previewPalette[13] = ColorConverter::ToGBGR565(panelFillColor);
+        previewPalette[14] = ColorConverter::ToGBGR565(panelBorderColor);
+        previewPalette[15] = ColorConverter::ToGBGR565(toRgb888(kPickerDsColors[sel]));
+        const u32 previewPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+            DirectPalette(previewPalette),
+            _position.y + kColorPickerPreviewY,
+            _position.y + kColorPickerPreviewY + kColorPickerPreviewPanelH);
+        auto previewPanelOam = graphicsContext.GetOamManager().AllocOams(1);
+        OamBuilder::OamWithSize<32, 32>(
+                kColorPickerPreviewX,
+                _position.y + kColorPickerPreviewY,
+                _previewPanelFillVramOff >> 7)
+            .WithPalette16(previewPaletteRow)
+            .WithPriority(graphicsContext.GetPriority())
+            .Build(previewPanelOam[0]);
+    }
+
+    BottomSheetView::Draw(graphicsContext);
+
+    graphicsContext.SetPriority(oldPrio);
+    graphicsContext.ResetClipArea();
+}
+
+bool ColorPickerBottomSheetView::HandleInput(
+    const InputProvider& inputProvider, FocusManager& focusManager)
+{
+    (void)focusManager;
+
+    if (inputProvider.Triggered(InputKey::B))
+    {
+        _closeRequested = true;
+        return true;
+    }
+
+    if (inputProvider.Triggered(InputKey::A))
+    {
+        _submitted = true;
+        _closeRequested = true;
+        return true;
+    }
+
+    bool moved = false;
+    if (inputProvider.Triggered(InputKey::DpadUp))
+    {
+        _cursorRow = (_cursorRow + kRows - 1) % kRows;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadDown))
+    {
+        _cursorRow = (_cursorRow + 1) % kRows;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadLeft))
+    {
+        _cursorCol = (_cursorCol + kCols - 1) % kCols;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadRight))
+    {
+        _cursorCol = (_cursorCol + 1) % kCols;
+        moved = true;
+    }
+
+    if (moved)
+    {
+        RefreshLabels();
+        return true;
+    }
+
+    return false;
+}
+
+void ColorPickerBottomSheetView::OnDismissed()
+{
+    _closeRequested = true;
+}
+
+LanguagePickerBottomSheetView::LanguagePickerBottomSheetView(
+    const MaterialColorScheme* materialColorScheme,
+    const IFontRepository* fontRepository,
+    int initialSelection)
+    : _materialColorScheme(materialColorScheme)
+    , _titleLabel(220, 16, 25, fontRepository->GetFont(FontType::Medium11))
+    , _langLabels
+    {
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10)),
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10)),
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10)),
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10)),
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10)),
+        Label2DView(96, 16, 12, fontRepository->GetFont(FontType::Medium10))
+    }
+{
+    const int gridPos = langToGrid(initialSelection);
+    _cursorRow = gridPos / kCols;
+    _cursorCol = gridPos % kCols;
+
+    _titleLabel.SetText("Select Language");
+
+    for (int i = 0; i < kLangCount; i++)
+    {
+        _langLabels[i].SetText(kPickerLangNames[i]);
+        _langLabels[i].SetHorizontalAlignment(Alignment::Center);
+    }
+
+    AddChildTail(&_titleLabel);
+    for (auto& label : _langLabels)
+        AddChildTail(&label);
+
+    RefreshLabels();
+}
+
+void LanguagePickerBottomSheetView::RefreshLabels()
+{
+}
+
+void LanguagePickerBottomSheetView::InitVram(const VramContext& vramContext)
+{
+    BottomSheetView::InitVram(vramContext);
+
+    auto* vm = vramContext.GetObjVramManager();
+    if (!vm) return;
+
+    static constexpr int kTileBytes = (kCellTileW * kCellTileH) >> 1;
+
+    // Left edge tile: border on top, bottom, left; rounded top-left, bottom-left corners
+    u8 leftTile[kTileBytes];
+    memset(leftTile, 0, sizeof(leftTile));
+    fillSpriteRect(leftTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, kCellTileH, 15);
+    // top/bottom border
+    fillSpriteRect(leftTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, 1, 14);
+    fillSpriteRect(leftTile, kCellTileW, kCellTileH, 0, kCellTileH - 1, kCellTileW, kCellTileH, 14);
+    // left border
+    fillSpriteRect(leftTile, kCellTileW, kCellTileH, 0, 0, 1, kCellTileH, 14);
+    // round corners (top-left, bottom-left)
+    setSwatchTilePixel(leftTile, kCellTileW, 0, 0, 0);
+    setSwatchTilePixel(leftTile, kCellTileW, 1, 0, 14);
+    setSwatchTilePixel(leftTile, kCellTileW, 0, 1, 14);
+    setSwatchTilePixel(leftTile, kCellTileW, 0, kCellTileH - 1, 0);
+    setSwatchTilePixel(leftTile, kCellTileW, 1, kCellTileH - 1, 14);
+    setSwatchTilePixel(leftTile, kCellTileW, 0, kCellTileH - 2, 14);
+
+    // Middle tile: border on top and bottom only
+    u8 midTile[kTileBytes];
+    memset(midTile, 0, sizeof(midTile));
+    fillSpriteRect(midTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, kCellTileH, 15);
+    fillSpriteRect(midTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, 1, 14);
+    fillSpriteRect(midTile, kCellTileW, kCellTileH, 0, kCellTileH - 1, kCellTileW, kCellTileH, 14);
+
+    // Right edge tile: border on top, bottom, right; rounded top-right, bottom-right corners
+    u8 rightTile[kTileBytes];
+    memset(rightTile, 0, sizeof(rightTile));
+    fillSpriteRect(rightTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, kCellTileH, 15);
+    fillSpriteRect(rightTile, kCellTileW, kCellTileH, 0, 0, kCellTileW, 1, 14);
+    fillSpriteRect(rightTile, kCellTileW, kCellTileH, 0, kCellTileH - 1, kCellTileW, kCellTileH, 14);
+    fillSpriteRect(rightTile, kCellTileW, kCellTileH, kCellTileW - 1, 0, kCellTileW, kCellTileH, 14);
+    // round corners (top-right, bottom-right)
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 1, 0, 0);
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 2, 0, 14);
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 1, 1, 14);
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 1, kCellTileH - 1, 0);
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 2, kCellTileH - 1, 14);
+    setSwatchTilePixel(rightTile, kCellTileW, kCellTileW - 1, kCellTileH - 2, 14);
+
+    _cellLeftVramOff = vm->Alloc(kTileBytes);
+    memcpy((void*)vm->GetVramAddress(_cellLeftVramOff), leftTile, kTileBytes);
+
+    _cellMidVramOff = vm->Alloc(kTileBytes);
+    memcpy((void*)vm->GetVramAddress(_cellMidVramOff), midTile, kTileBytes);
+
+    _cellRightVramOff = vm->Alloc(kTileBytes);
+    memcpy((void*)vm->GetVramAddress(_cellRightVramOff), rightTile, kTileBytes);
+}
+
+void LanguagePickerBottomSheetView::Update()
+{
+    static constexpr int kTitleX = 15;
+    static constexpr int kTitleY = 8;
+    static constexpr int kGridX = 18;
+    static constexpr int kGridY = 30;
+    static constexpr int kCellW = kCellTilesPerCard * kCellTileW;
+    static constexpr int kCellStrideX = kCellW + 8;
+    static constexpr int kCellStrideY = 22;
+
+    BottomSheetView::Update();
+
+    _titleLabel.SetPosition(kTitleX, _position.y + kTitleY);
+
+    for (int r = 0; r < kRows; r++)
+    {
+        for (int c = 0; c < kCols; c++)
+        {
+            const int idx = r * kCols + c;
+            _langLabels[idx].SetPosition(
+                kGridX + c * kCellStrideX,
+                _position.y + kGridY + r * kCellStrideY);
+        }
+    }
+}
+
+void LanguagePickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
+{
+    graphicsContext.SetClipArea(GetBounds());
+    const u32 oldPrio = graphicsContext.SetPriority(1);
+
+    static constexpr int kGridX = 18;
+    static constexpr int kGridY = 30;
+    static constexpr int kCellW = kCellTilesPerCard * kCellTileW;
+    static constexpr int kCellStrideX = kCellW + 8;
+    static constexpr int kCellStrideY = 22;
+
+    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    const auto fgColor = _materialColorScheme->onSurface;
+    const auto accentColor = _materialColorScheme->primary;
+    const auto surfaceVariant = _materialColorScheme->onSurfaceVariant;
+    const auto cardFill = _materialColorScheme->surfaceContainerHighest;
+    const auto selectedFill = _materialColorScheme->secondaryContainer;
+
+    _titleLabel.SetBackgroundColor(bgColor);
+    _titleLabel.SetForegroundColor(fgColor);
+
+    const int sel = _cursorRow * kCols + _cursorCol;
+
+    for (int i = 0; i < kLangCount; i++)
+    {
+        if (i == sel)
+        {
+            _langLabels[i].SetBackgroundColor(selectedFill);
+            _langLabels[i].SetForegroundColor(accentColor);
+        }
+        else
+        {
+            _langLabels[i].SetBackgroundColor(cardFill);
+            _langLabels[i].SetForegroundColor(surfaceVariant);
+        }
+    }
+
+    // Draw card backgrounds for each language cell
+    for (int r = 0; r < kRows; r++)
+    {
+        for (int c = 0; c < kCols; c++)
+        {
+            const int idx = r * kCols + c;
+            const bool selected = (idx == sel);
+
+            const int cellX = kGridX + c * kCellStrideX;
+            const int cellY = _position.y + kGridY + r * kCellStrideY;
+
+            u16 pal[16] = {};
+            pal[14] = ColorConverter::ToGBGR565(selected ? accentColor : cardFill);
+            pal[15] = ColorConverter::ToGBGR565(selected ? selectedFill : cardFill);
+            const u32 palRow = graphicsContext.GetPaletteManager().AllocRow(
+                DirectPalette(pal), cellY, cellY + kCellTileH);
+
+            auto oams = graphicsContext.GetOamManager().AllocOams(kCellTilesPerCard);
+            OamBuilder::OamWithSize<32, 16>(cellX, cellY, _cellLeftVramOff >> 7)
+                .WithPalette16(palRow)
+                .WithPriority(graphicsContext.GetPriority())
+                .Build(oams[0]);
+            OamBuilder::OamWithSize<32, 16>(cellX + kCellTileW, cellY, _cellMidVramOff >> 7)
+                .WithPalette16(palRow)
+                .WithPriority(graphicsContext.GetPriority())
+                .Build(oams[1]);
+            OamBuilder::OamWithSize<32, 16>(cellX + 2 * kCellTileW, cellY, _cellRightVramOff >> 7)
+                .WithPalette16(palRow)
+                .WithPriority(graphicsContext.GetPriority())
+                .Build(oams[2]);
+        }
+    }
+
+    BottomSheetView::Draw(graphicsContext);
+
+    graphicsContext.SetPriority(oldPrio);
+    graphicsContext.ResetClipArea();
+}
+
+bool LanguagePickerBottomSheetView::HandleInput(
+    const InputProvider& inputProvider, FocusManager& focusManager)
+{
+    (void)focusManager;
+
+    if (inputProvider.Triggered(InputKey::B))
+    {
+        _closeRequested = true;
+        return true;
+    }
+
+    if (inputProvider.Triggered(InputKey::A))
+    {
+        _submitted = true;
+        _closeRequested = true;
+        return true;
+    }
+
+    bool moved = false;
+    if (inputProvider.Triggered(InputKey::DpadUp))
+    {
+        _cursorRow = (_cursorRow + kRows - 1) % kRows;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadDown))
+    {
+        _cursorRow = (_cursorRow + 1) % kRows;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadLeft))
+    {
+        _cursorCol = (_cursorCol + kCols - 1) % kCols;
+        moved = true;
+    }
+    else if (inputProvider.Triggered(InputKey::DpadRight))
+    {
+        _cursorCol = (_cursorCol + 1) % kCols;
+        moved = true;
+    }
+
+    if (moved)
+    {
+        RefreshLabels();
+        return true;
+    }
+
+    return false;
+}
+
+void LanguagePickerBottomSheetView::OnDismissed()
+{
+    _closeRequested = true;
+}
+
 SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* romBrowserController,
-    const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository)
+    const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository,
+    int initialSelection)
     : _romBrowserController(romBrowserController)
     , _materialColorScheme(materialColorScheme)
     , _titleLabel(80, 16, 25, fontRepository->GetFont(FontType::Medium11))
@@ -195,6 +900,12 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     , _usrcheatLabel(220, 16, 64, fontRepository->GetFont(FontType::Regular10))
     , _touchLabel(64, 16, 16, fontRepository->GetFont(FontType::Medium10))
     , _touchValueLabel(160, 16, 24, fontRepository->GetFont(FontType::Medium11))
+    , _startUpHintLabels
+    {
+        Label2DView(STARTUP_HINT_TEXT_W, 16, 40, fontRepository->GetFont(FontType::Medium7_5)),
+        Label2DView(STARTUP_HINT_TEXT_W, 16, 40, fontRepository->GetFont(FontType::Medium7_5)),
+        Label2DView(STARTUP_HINT_TEXT_W, 16, 40, fontRepository->GetFont(FontType::Medium7_5))
+    }
     , _pageTitleLabel(220, 16, 40, fontRepository->GetFont(FontType::Medium11))
     , _pageSummaryLabel(220, 16, 56, fontRepository->GetFont(FontType::Regular10))
     , _pageStatusLabel(84, 16, 24, fontRepository->GetFont(FontType::Regular10))
@@ -237,9 +948,14 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     _modeLabel.SetText(modeLine);
     _usrcheatLabel.SetText(usrcheatLine);
     _touchLabel.SetText(Localization::Translate("information_touch"));
+    for (auto& label : _startUpHintLabels)
+        label.SetHorizontalAlignment(Alignment::Center);
     UpdateTouchLabelText(0, 0);
     UpdateDebugPageText();
     BuildInfoLines();
+    RefreshStartUpHintText();
+    if (initialSelection >= 0 && initialSelection < _infoLineCount)
+        SetInfoSelection(initialSelection);
     RefreshInfoLabels();
 
     AddChildTail(&_titleLabel);
@@ -250,6 +966,8 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     AddChildTail(&_usrcheatLabel);
     AddChildTail(&_touchLabel);
     AddChildTail(&_touchValueLabel);
+    for (auto& label : _startUpHintLabels)
+        AddChildTail(&label);
     AddChildTail(&_pageTitleLabel);
     AddChildTail(&_pageSummaryLabel);
     AddChildTail(&_pageStatusLabel);
@@ -271,6 +989,35 @@ void SettingsInfoBottomSheetView::UpdateTouchLabelText(int x, int y)
     _touchValueLabel.SetText(touchLine);
     _displayedTouchX = x;
     _displayedTouchY = y;
+}
+
+bool SettingsInfoBottomSheetView::ShouldShowStartUpHint() const
+{
+    return _page == Page::Information
+        && !Environment::IsDsiMode()
+        && _infoSelection == IRomBrowserController::kFirmwareAutoModeField;
+}
+
+void SettingsInfoBottomSheetView::RefreshStartUpHintText()
+{
+    for (auto& label : _startUpHintLabels)
+        label.SetText("");
+
+    if (Environment::IsDsiMode())
+        return;
+
+    if (PersonalData->autoMode)
+    {
+        _startUpHintLabels[0].SetText("If a DS Card or a Game Pak is");
+        _startUpHintLabels[1].SetText("inserted when you power up, the");
+        _startUpHintLabels[2].SetText("game will begin automatically.");
+    }
+    else
+    {
+        _startUpHintLabels[0].SetText("The Main Menu will appear");
+        _startUpHintLabels[1].SetText("automatically when you turn");
+        _startUpHintLabels[2].SetText("the power on.");
+    }
 }
 
 void SettingsInfoBottomSheetView::BuildInfoLines()
@@ -329,7 +1076,7 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
         bcdToDecimal(dateTime.time.second));
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
 
-
+    RefreshStartUpHintText();
 
     if (_infoLineCount <= 0)
     {
@@ -902,6 +1649,20 @@ void SettingsInfoBottomSheetView::Update()
         for (int i = 0; i < kVisibleInfoLines; i++)
             _infoLineLabels[i].SetPosition(INFO_LEFT_LABEL_X, _position.y + INFO_FIRST_LABEL_Y + i * INFO_LINE_SPACING);
 
+        if (ShouldShowStartUpHint())
+        {
+            for (int i = 0; i < kStartUpHintLines; i++)
+            {
+                _startUpHintLabels[i].SetPosition(
+                    STARTUP_HINT_TEXT_X,
+                    _position.y + STARTUP_HINT_LINE1_Y + i * STARTUP_HINT_LINE_SPACING);
+            }
+        }
+        else
+        {
+            hideLabels(_startUpHintLabels);
+        }
+
         hideLabel(_consoleLabel);
         hideLabel(_modeLabel);
         hideLabel(_usrcheatLabel);
@@ -925,6 +1686,7 @@ void SettingsInfoBottomSheetView::Update()
     hideLabel(_usrcheatLabel);
     hideLabel(_touchLabel);
     hideLabel(_touchValueLabel);
+    hideLabels(_startUpHintLabels);
 
     if (_page == Page::LogViewer)
     {
@@ -1009,6 +1771,11 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _touchLabel.SetForegroundColor(accentColor);
         _touchValueLabel.SetBackgroundColor(bgColor);
         _touchValueLabel.SetForegroundColor(fgColor);
+        for (auto& label : _startUpHintLabels)
+        {
+            label.SetBackgroundColor(bgColor);
+            label.SetForegroundColor(fgVariant);
+        }
         _pageTitleLabel.SetBackgroundColor(bgColor);
         _pageTitleLabel.SetForegroundColor(accentColor);
         _pageSummaryLabel.SetBackgroundColor(bgColor);
@@ -1050,6 +1817,50 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
     graphicsContext.ResetClipArea();
 }
 
+int SettingsInfoBottomSheetView::GetTimeFieldIndex() const
+{
+    return Environment::IsDsiMode() ? 5 : 7;
+}
+
+void SettingsInfoBottomSheetView::HandleInfoFieldAction()
+{
+    const int sel = _infoSelection;
+    const int timeIdx = GetTimeFieldIndex();
+
+    if (sel == timeIdx)
+        return;
+
+    if (sel == IRomBrowserController::kFirmwareUserNameField
+        || sel == IRomBrowserController::kFirmwareBirthdayField
+        || sel == IRomBrowserController::kFirmwareMessageField
+        || sel == IRomBrowserController::kFirmwareThemeField
+        || sel == IRomBrowserController::kFirmwareLanguageField)
+    {
+        _romBrowserController->RequestFirmwareUserSettingsEdit(sel);
+        return;
+    }
+
+    if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareAutoModeField)
+    {
+        PersonalData->autoMode = PersonalData->autoMode ? 0 : 1;
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::kFirmwareWriteOnlyRequest);
+        BuildInfoLines();
+        RefreshInfoLabels();
+        return;
+    }
+
+    if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareGbaScreenField)
+    {
+        PersonalData->gbaScreen = PersonalData->gbaScreen ? 0 : 1;
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::kFirmwareWriteOnlyRequest);
+        BuildInfoLines();
+        RefreshInfoLabels();
+        return;
+    }
+}
+
 bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
 {
     (void)focusManager;
@@ -1065,6 +1876,8 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                 return SetInfoSelection(_infoSelection - 1), true;
             if (inputProvider.Triggered(InputKey::DpadDown))
                 return SetInfoSelection(_infoSelection + 1), true;
+            if (inputProvider.Triggered(InputKey::A))
+                return HandleInfoFieldAction(), true;
             return false;
 
         case Page::DebugLogs:

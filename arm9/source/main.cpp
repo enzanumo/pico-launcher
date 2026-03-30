@@ -31,6 +31,7 @@
 #include "gui/font/nitroFont2.h"
 #include "picoLoaderBootstrap.h"
 #include "rtcIpc.h"
+#include "firmwareIpcClient.h"
 #include "logger/DebugLogFile.h"
 #include "logger/DebugLoggerWrapper.h"
 
@@ -181,6 +182,7 @@ int main(int argc, char* argv[])
     while (ipc_getArm7SyncBits() != 7);
 
     rtc_init();
+    firmware_init();
 
     if (argc >= 1)
     {

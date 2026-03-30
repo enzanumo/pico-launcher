@@ -9,12 +9,110 @@ class IFontRepository;
 class IRomBrowserController;
 struct TouchEvent;
 
+class ColorPickerBottomSheetView : public BottomSheetView
+{
+public:
+    static constexpr int kDialogTypeId = 101;
+
+    ColorPickerBottomSheetView(
+        const MaterialColorScheme* materialColorScheme,
+        const IFontRepository* fontRepository,
+        int initialSelection);
+
+    int GetDialogTypeId() const override { return kDialogTypeId; }
+    bool AllowDismissGestures() const override { return false; }
+
+    void InitVram(const VramContext& vramContext) override;
+    void Update() override;
+    void Draw(GraphicsContext& graphicsContext) override;
+    void Focus(FocusManager& focusManager) override { focusManager.Unfocus(); }
+    bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;
+    void OnDismissed() override;
+
+    bool IsCloseRequested() const { return _closeRequested; }
+    bool IsSubmitted() const { return _submitted; }
+    int GetSelectedIndex() const { return _cursorRow * kCols + _cursorCol; }
+
+private:
+    static constexpr int kRows = 4;
+    static constexpr int kCols = 4;
+    static constexpr int kColorCount = 16;
+
+    const MaterialColorScheme* _materialColorScheme;
+
+    Label2DView _titleLabel;
+    std::array<Label2DView, kColorCount> _colorLabels;
+    Label2DView _previewLabel;
+
+    int _cursorRow = 0;
+    int _cursorCol = 0;
+    bool _closeRequested = false;
+    bool _submitted = false;
+    u32 _swatchFillVramOff = 0;
+    u32 _swatchBorderVramOff = 0;
+    u32 _gridPanelFillVramOff = 0;
+    u32 _gridPanelBorderVramOff = 0;
+    u32 _previewPanelFillVramOff = 0;
+
+    void RefreshLabels();
+};
+
+class LanguagePickerBottomSheetView : public BottomSheetView
+{
+public:
+    static constexpr int kDialogTypeId = 102;
+
+    LanguagePickerBottomSheetView(
+        const MaterialColorScheme* materialColorScheme,
+        const IFontRepository* fontRepository,
+        int initialSelection);
+
+    int GetDialogTypeId() const override { return kDialogTypeId; }
+    bool AllowDismissGestures() const override { return false; }
+
+    void InitVram(const VramContext& vramContext) override;
+    void Update() override;
+    void Draw(GraphicsContext& graphicsContext) override;
+    void Focus(FocusManager& focusManager) override { focusManager.Unfocus(); }
+    bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;
+    void OnDismissed() override;
+
+    bool IsCloseRequested() const { return _closeRequested; }
+    bool IsSubmitted() const { return _submitted; }
+    int GetSelectedIndex() const { return _cursorRow * kCols + _cursorCol; }
+
+private:
+    static constexpr int kRows = 3;
+    static constexpr int kCols = 2;
+    static constexpr int kLangCount = 6;
+    static constexpr int kCellTilesPerCard = 3;
+    static constexpr int kCellTileW = 32;
+    static constexpr int kCellTileH = 16;
+
+    const MaterialColorScheme* _materialColorScheme;
+
+    Label2DView _titleLabel;
+    std::array<Label2DView, kLangCount> _langLabels;
+
+    int _cursorRow = 0;
+    int _cursorCol = 0;
+    bool _closeRequested = false;
+    bool _submitted = false;
+
+    u32 _cellLeftVramOff = 0;
+    u32 _cellMidVramOff = 0;
+    u32 _cellRightVramOff = 0;
+
+    void RefreshLabels();
+};
+
 class SettingsInfoBottomSheetView : public BottomSheetView
 {
 public:
     SettingsInfoBottomSheetView(IRomBrowserController* romBrowserController,
         const MaterialColorScheme* materialColorScheme,
-        const IFontRepository* fontRepository);
+        const IFontRepository* fontRepository,
+        int initialSelection = 0);
 
     void Update() override;
     void Draw(GraphicsContext& graphicsContext) override;
@@ -33,6 +131,7 @@ private:
     static constexpr int kMaxInfoLines = 20;
     static constexpr int kVisibleInfoLines = 10;
     static constexpr int kInfoLineChars = 47;
+    static constexpr int kStartUpHintLines = 3;
 
     enum class Page
     {
@@ -41,6 +140,9 @@ private:
         LogFiles,
         LogViewer
     };
+
+    int GetTimeFieldIndex() const;
+    void HandleInfoFieldAction();
 
     struct LogFileEntry
     {
@@ -63,6 +165,8 @@ private:
     void RefreshLogViewerLabels();
     void SetSelectedLogFile(int index);
     void SetLogViewerScroll(int scroll);
+    void RefreshStartUpHintText();
+    bool ShouldShowStartUpHint() const;
 
     IRomBrowserController* _romBrowserController;
     const MaterialColorScheme* _materialColorScheme;
@@ -82,6 +186,7 @@ private:
     Label2DView _usrcheatLabel;
     Label2DView _touchLabel;
     Label2DView _touchValueLabel;
+    std::array<Label2DView, kStartUpHintLines> _startUpHintLabels;
 
     Label2DView _pageTitleLabel;
     Label2DView _pageSummaryLabel;
