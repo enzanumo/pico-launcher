@@ -24,6 +24,11 @@ public:
     /// @param dialog The dialog to show after teardown.
     void ReplaceDialog(std::unique_ptr<DialogView> dialog);
 
+    /// @brief Replaces the current dialog immediately without re-blocking
+    ///        directional input during a fresh opening transition.
+    /// @param dialog The dialog to show right away.
+    void ReplaceDialogImmediately(std::unique_ptr<DialogView> dialog);
+
     /// @brief Shows a dialog above the current one while keeping the current
     ///        dialog visible underneath it.
     /// @param dialog The overlay dialog to show.

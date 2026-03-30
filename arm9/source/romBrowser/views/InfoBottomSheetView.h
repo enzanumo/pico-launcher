@@ -41,7 +41,6 @@ private:
     const MaterialColorScheme* _materialColorScheme;
 
     Label2DView _titleLabel;
-    std::array<Label2DView, kColorCount> _colorLabels;
     Label2DView _previewLabel;
 
     int _cursorRow = 0;
@@ -143,6 +142,7 @@ private:
 
     int GetTimeFieldIndex() const;
     void HandleInfoFieldAction();
+    bool CycleInfoFieldValue(int delta);
 
     struct LogFileEntry
     {

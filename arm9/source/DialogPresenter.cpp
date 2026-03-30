@@ -133,6 +133,55 @@ void DialogPresenter::ReplaceDialog(std::unique_ptr<DialogView> dialog)
     _yAnimator = Animator<int>(visibleY);
 }
 
+void DialogPresenter::ReplaceDialogImmediately(std::unique_ptr<DialogView> dialog)
+{
+    if (!dialog)
+        return;
+
+    if (_underlyingDialog
+        || (_currentDialog && _curState != State::BottomSheetVisible)
+        || (_currentDialog && _newState != State::BottomSheetVisible)
+        || _nextDialog)
+    {
+        ReplaceDialog(std::move(dialog));
+        return;
+    }
+
+    if (_currentDialog && _focusManager->IsFocusInside(_currentDialog.get()))
+        _focusManager->Unfocus();
+
+    if (!_oldFocus)
+    {
+        _oldFocus = _focusManager->GetCurrentFocus();
+        if (_oldFocus)
+            _oldFocus->SetVisualFocusRetained(true);
+    }
+
+    _touchDraggingDialog = false;
+    _touchCapturedByDialogContent = false;
+    _touchStartYAnimatorValue = 0;
+    _nextDialog.reset();
+
+    _currentDialog = std::move(dialog);
+    _initVram = true;
+
+    _useBottomSheetBg = _currentDialog->UseBottomSheetBackground();
+    _pendingApplyBottomSheetBg = true;
+    _pendingBottomSheetBgVisible = _useBottomSheetBg;
+
+    _scrimTargetBlend = _currentDialog->GetScrimTargetBlend();
+    _scrimAnimator = Animator<int>(_scrimTargetBlend);
+
+    const int visibleY = GetDialogVisibleY(_currentDialog.get());
+    _yAnimator = Animator<int>(visibleY);
+    _currentDialog->SetPosition(_currentDialog->GetPosition().x, visibleY);
+
+    _curState = State::BottomSheetVisible;
+    _newState = State::BottomSheetVisible;
+
+    _currentDialog->Focus(*_focusManager);
+}
+
 void DialogPresenter::ShowDialogOverlay(std::unique_ptr<DialogView> dialog)
 {
     if (!dialog)

@@ -237,20 +237,6 @@ static void buildInfoLine(char16_t* outText, u32 outTextLength, const char16_t* 
     outText[idx] = 0;
 }
 
-static void copyUtf16ToAsciiDebug(char* outText, u32 outTextLength, const char16_t* text)
-{
-    if (!outText || outTextLength == 0)
-        return;
-
-    u32 i = 0;
-    for (; i + 1 < outTextLength && text && text[i] != 0; i++)
-    {
-        const char16_t ch = text[i];
-        outText[i] = (ch >= 32 && ch <= 126) ? (char)ch : '?';
-    }
-    outText[i] = 0;
-}
-
 static void setInfoLineText(char16_t* outText, u32 outTextLength, const char16_t* text)
 {
     if (!outText || outTextLength == 0)
@@ -297,25 +283,6 @@ ColorPickerBottomSheetView::ColorPickerBottomSheetView(
     int initialSelection)
     : _materialColorScheme(materialColorScheme)
     , _titleLabel(220, 16, 25, fontRepository->GetFont(FontType::Medium11))
-    , _colorLabels
-    {
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10)),
-        Label2DView(16, 16, 1, fontRepository->GetFont(FontType::Regular10))
-    }
     , _previewLabel(96, 16, 18, fontRepository->GetFont(FontType::Medium10))
 {
     if (initialSelection >= 0 && initialSelection < kColorCount)
@@ -325,7 +292,11 @@ ColorPickerBottomSheetView::ColorPickerBottomSheetView(
     }
 
     _titleLabel.SetText("Select Color");
+    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    _titleLabel.SetBackgroundColor(bgColor);
+    _titleLabel.SetForegroundColor(_materialColorScheme->onSurface);
     _previewLabel.SetHorizontalAlignment(Alignment::Center);
+    _previewLabel.SetBackgroundColor(bgColor);
 
     AddChildTail(&_titleLabel);
     AddChildTail(&_previewLabel);
@@ -337,8 +308,7 @@ void ColorPickerBottomSheetView::RefreshLabels()
 {
     const int sel = _cursorRow * kCols + _cursorCol;
     _previewLabel.SetText(kPickerColorNames[sel]);
-    for (int i = 0; i < kColorCount; i++)
-        _colorLabels[i].SetText("");
+    _previewLabel.SetForegroundColor(toRgb888(kPickerDsColors[sel]));
 }
 
 void ColorPickerBottomSheetView::InitVram(const VramContext& vramContext)
@@ -398,18 +368,6 @@ void ColorPickerBottomSheetView::Update()
     BottomSheetView::Update();
 
     _titleLabel.SetPosition(kTitleX, _position.y + kTitleY);
-
-    for (int r = 0; r < kRows; r++)
-    {
-        for (int c = 0; c < kCols; c++)
-        {
-            const int idx = r * kCols + c;
-            _colorLabels[idx].SetPosition(
-                kColorPickerGridX + c * kColorPickerCellStrideX,
-                _position.y + kColorPickerGridY + r * kColorPickerCellStrideY);
-        }
-    }
-
     _previewLabel.SetPosition(kColorPickerNameX, _position.y + kColorPickerNameY);
 }
 
@@ -418,17 +376,10 @@ void ColorPickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
     graphicsContext.SetClipArea(GetBounds());
     const u32 oldPrio = graphicsContext.SetPriority(1);
 
-    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-    const auto fgColor = _materialColorScheme->onSurface;
     const auto borderColor = _materialColorScheme->onSurface;
     const auto panelFillColor = _materialColorScheme->surfaceContainerHighest;
     const auto panelBorderColor = _materialColorScheme->outline;
-
-    _titleLabel.SetBackgroundColor(bgColor);
-    _titleLabel.SetForegroundColor(fgColor);
-    _previewLabel.SetBackgroundColor(bgColor);
     const int sel = _cursorRow * kCols + _cursorCol;
-    _previewLabel.SetForegroundColor(toRgb888(kPickerDsColors[sel]));
 
     u16 panelFillPalette[16] = {};
     panelFillPalette[15] = ColorConverter::ToGBGR565(panelFillColor);
@@ -515,17 +466,18 @@ void ColorPickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
     {
         const auto& dc = kPickerDsColors[i];
         const Rgb<8, 8, 8> cellBg = toRgb888(dc);
-        const Point& swatchPos = _colorLabels[i].GetPosition();
+        const int swatchX = kColorPickerGridX + (i % kCols) * kColorPickerCellStrideX;
+        const int swatchY = _position.y + kColorPickerGridY + (i / kCols) * kColorPickerCellStrideY;
 
         u16 palette[16] = {};
         palette[15] = ColorConverter::ToGBGR565(cellBg);
         const u32 fillPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-            DirectPalette(palette), swatchPos.y, swatchPos.y + kColorPickerSwatchH);
+            DirectPalette(palette), swatchY, swatchY + kColorPickerSwatchH);
 
         auto swatchOam = graphicsContext.GetOamManager().AllocOams(1);
         OamBuilder::OamWithSize<16, 16>(
-                swatchPos.x,
-                swatchPos.y,
+                swatchX,
+                swatchY,
                 _swatchFillVramOff >> 7)
             .WithPalette16(fillPaletteRow)
             .WithPriority(graphicsContext.GetPriority())
@@ -535,8 +487,8 @@ void ColorPickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
         {
             auto borderOam = graphicsContext.GetOamManager().AllocOams(1);
             OamBuilder::OamWithSize<16, 16>(
-                    swatchPos.x,
-                    swatchPos.y,
+                    swatchX,
+                    swatchY,
                     _swatchBorderVramOff >> 7)
                 .WithPalette16(selectedBorderPaletteRow)
                 .WithPriority(graphicsContext.GetPriority())
@@ -644,6 +596,9 @@ LanguagePickerBottomSheetView::LanguagePickerBottomSheetView(
     _cursorCol = gridPos % kCols;
 
     _titleLabel.SetText("Select Language");
+    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    _titleLabel.SetBackgroundColor(bgColor);
+    _titleLabel.SetForegroundColor(_materialColorScheme->onSurface);
 
     for (int i = 0; i < kLangCount; i++)
     {
@@ -660,6 +615,25 @@ LanguagePickerBottomSheetView::LanguagePickerBottomSheetView(
 
 void LanguagePickerBottomSheetView::RefreshLabels()
 {
+    const auto accentColor = _materialColorScheme->primary;
+    const auto surfaceVariant = _materialColorScheme->onSurfaceVariant;
+    const auto cardFill = _materialColorScheme->surfaceContainerHighest;
+    const auto selectedFill = _materialColorScheme->secondaryContainer;
+    const int sel = _cursorRow * kCols + _cursorCol;
+
+    for (int i = 0; i < kLangCount; i++)
+    {
+        if (i == sel)
+        {
+            _langLabels[i].SetBackgroundColor(selectedFill);
+            _langLabels[i].SetForegroundColor(accentColor);
+        }
+        else
+        {
+            _langLabels[i].SetBackgroundColor(cardFill);
+            _langLabels[i].SetForegroundColor(surfaceVariant);
+        }
+    }
 }
 
 void LanguagePickerBottomSheetView::InitVram(const VramContext& vramContext)
@@ -757,31 +731,25 @@ void LanguagePickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
     static constexpr int kCellStrideX = kCellW + 8;
     static constexpr int kCellStrideY = 22;
 
-    const auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-    const auto fgColor = _materialColorScheme->onSurface;
     const auto accentColor = _materialColorScheme->primary;
-    const auto surfaceVariant = _materialColorScheme->onSurfaceVariant;
     const auto cardFill = _materialColorScheme->surfaceContainerHighest;
     const auto selectedFill = _materialColorScheme->secondaryContainer;
 
-    _titleLabel.SetBackgroundColor(bgColor);
-    _titleLabel.SetForegroundColor(fgColor);
-
     const int sel = _cursorRow * kCols + _cursorCol;
+    const int gridStartY = _position.y + kGridY;
+    const int gridEndY = _position.y + kGridY + (kRows - 1) * kCellStrideY + kCellTileH;
 
-    for (int i = 0; i < kLangCount; i++)
-    {
-        if (i == sel)
-        {
-            _langLabels[i].SetBackgroundColor(selectedFill);
-            _langLabels[i].SetForegroundColor(accentColor);
-        }
-        else
-        {
-            _langLabels[i].SetBackgroundColor(cardFill);
-            _langLabels[i].SetForegroundColor(surfaceVariant);
-        }
-    }
+    u16 unselectedPalette[16] = {};
+    unselectedPalette[14] = ColorConverter::ToGBGR565(cardFill);
+    unselectedPalette[15] = ColorConverter::ToGBGR565(cardFill);
+    const u32 unselectedPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+        DirectPalette(unselectedPalette), gridStartY, gridEndY);
+
+    u16 selectedPalette[16] = {};
+    selectedPalette[14] = ColorConverter::ToGBGR565(accentColor);
+    selectedPalette[15] = ColorConverter::ToGBGR565(selectedFill);
+    const u32 selectedPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+        DirectPalette(selectedPalette), gridStartY, gridEndY);
 
     // Draw card backgrounds for each language cell
     for (int r = 0; r < kRows; r++)
@@ -793,12 +761,7 @@ void LanguagePickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
 
             const int cellX = kGridX + c * kCellStrideX;
             const int cellY = _position.y + kGridY + r * kCellStrideY;
-
-            u16 pal[16] = {};
-            pal[14] = ColorConverter::ToGBGR565(selected ? accentColor : cardFill);
-            pal[15] = ColorConverter::ToGBGR565(selected ? selectedFill : cardFill);
-            const u32 palRow = graphicsContext.GetPaletteManager().AllocRow(
-                DirectPalette(pal), cellY, cellY + kCellTileH);
+            const u32 palRow = selected ? selectedPaletteRow : unselectedPaletteRow;
 
             auto oams = graphicsContext.GetOamManager().AllocOams(kCellTilesPerCard);
             OamBuilder::OamWithSize<32, 16>(cellX, cellY, _cellLeftVramOff >> 7)
@@ -953,10 +916,11 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
     UpdateTouchLabelText(0, 0);
     UpdateDebugPageText();
     BuildInfoLines();
-    RefreshStartUpHintText();
+    _infoRefreshFramesRemaining = kInfoRefreshIntervalFrames;
     if (initialSelection >= 0 && initialSelection < _infoLineCount)
         SetInfoSelection(initialSelection);
-    RefreshInfoLabels();
+    else
+        RefreshInfoLabels();
 
     AddChildTail(&_titleLabel);
     for (auto& label : _infoLineLabels)
@@ -1022,9 +986,6 @@ void SettingsInfoBottomSheetView::RefreshStartUpHintText()
 
 void SettingsInfoBottomSheetView::BuildInfoLines()
 {
-    static bool sHasLoggedInfoHash = false;
-    static u32 sLastLoggedInfoHash = 0;
-
     memset(_infoLineTexts, 0, sizeof(_infoLineTexts));
     _infoLineCount = 0;
 
@@ -1097,32 +1058,6 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
         _infoScroll = _infoSelection;
     else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
         _infoScroll = _infoSelection - kVisibleInfoLines + 1;
-
-    u32 infoHash = 2166136261u;
-    for (int i = 0; i < _infoLineCount; i++)
-    {
-        for (int j = 0; _infoLineTexts[i][j] != 0; j++)
-        {
-            infoHash ^= (u32)_infoLineTexts[i][j];
-            infoHash *= 16777619u;
-        }
-        infoHash ^= 0xFFFFu;
-        infoHash *= 16777619u;
-    }
-
-    if (!sHasLoggedInfoHash || infoHash != sLastLoggedInfoHash)
-    {
-        LOG_DEBUG("[Information] values refreshed (%d lines)\n", _infoLineCount);
-        for (int i = 0; i < _infoLineCount; i++)
-        {
-            char debugLine[96];
-            copyUtf16ToAsciiDebug(debugLine, sizeof(debugLine), _infoLineTexts[i] + 2);
-            LOG_DEBUG("[Information] line %d = %s\n", i, debugLine);
-        }
-
-        sLastLoggedInfoHash = infoHash;
-        sHasLoggedInfoHash = true;
-    }
 }
 
 void SettingsInfoBottomSheetView::RefreshInfoLabels()
@@ -1775,7 +1710,7 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _usrcheatLabel.SetBackgroundColor(bgColor);
         _usrcheatLabel.SetForegroundColor(fgVariant);
         _touchLabel.SetBackgroundColor(bgColor);
-        _touchLabel.SetForegroundColor(accentColor);
+        _touchLabel.SetForegroundColor(fgVariant);
         _touchValueLabel.SetBackgroundColor(bgColor);
         _touchValueLabel.SetForegroundColor(fgColor);
         for (auto& label : _startUpHintLabels)
@@ -1847,6 +1782,45 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
         _romBrowserController->RequestFirmwareUserSettingsEdit(sel);
         return;
     }
+}
+
+bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
+{
+    const int sel = _infoSelection;
+    if (delta == 0 || sel == GetTimeFieldIndex())
+        return false;
+
+    if (sel == IRomBrowserController::kFirmwareThemeField)
+    {
+        constexpr int kThemeCount = sizeof(kPickerDsColors) / sizeof(kPickerDsColors[0]);
+        int nextTheme = (int)(u8)PersonalData->theme + delta;
+        while (nextTheme < 0)
+            nextTheme += kThemeCount;
+        while (nextTheme >= kThemeCount)
+            nextTheme -= kThemeCount;
+        PersonalData->theme = (u8)nextTheme;
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::kFirmwareWriteOnlyRequest);
+        BuildInfoLines();
+        RefreshInfoLabels();
+        return true;
+    }
+
+    if (sel == IRomBrowserController::kFirmwareLanguageField)
+    {
+        constexpr int kLanguageCount = sizeof(kPickerGridToLang) / sizeof(kPickerGridToLang[0]);
+        int gridIndex = langToGrid((int)(u8)PersonalData->language) + delta;
+        while (gridIndex < 0)
+            gridIndex += kLanguageCount;
+        while (gridIndex >= kLanguageCount)
+            gridIndex -= kLanguageCount;
+        PersonalData->language = (u8)kPickerGridToLang[gridIndex];
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::kFirmwareWriteOnlyRequest);
+        BuildInfoLines();
+        RefreshInfoLabels();
+        return true;
+    }
 
     if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareAutoModeField)
     {
@@ -1855,7 +1829,7 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
             IRomBrowserController::kFirmwareWriteOnlyRequest);
         BuildInfoLines();
         RefreshInfoLabels();
-        return;
+        return true;
     }
 
     if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareGbaScreenField)
@@ -1865,8 +1839,10 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
             IRomBrowserController::kFirmwareWriteOnlyRequest);
         BuildInfoLines();
         RefreshInfoLabels();
-        return;
+        return true;
     }
+
+    return false;
 }
 
 bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
@@ -1884,8 +1860,18 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                 return SetInfoSelection(_infoSelection - 1), true;
             if (inputProvider.Triggered(InputKey::DpadDown))
                 return SetInfoSelection(_infoSelection + 1), true;
+            if (inputProvider.Triggered(InputKey::DpadLeft) && CycleInfoFieldValue(-1))
+                return true;
+            if (inputProvider.Triggered(InputKey::DpadRight) && CycleInfoFieldValue(1))
+                return true;
             if (inputProvider.Triggered(InputKey::A))
+            {
+                if (_infoSelection != IRomBrowserController::kFirmwareThemeField
+                    && _infoSelection != IRomBrowserController::kFirmwareLanguageField
+                    && CycleInfoFieldValue(1))
+                    return true;
                 return HandleInfoFieldAction(), true;
+            }
             return false;
 
         case Page::DebugLogs:

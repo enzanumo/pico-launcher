@@ -153,7 +153,7 @@ void App::PollFirmwareUserSettingsEditRequest()
             auto picker = std::make_unique<ColorPickerBottomSheetView>(
                 &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
                 color);
-            _dialogPresenter.ReplaceDialog(std::move(picker));
+            _dialogPresenter.ReplaceDialogImmediately(std::move(picker));
             break;
         }
         case IRomBrowserController::kFirmwareLanguageField:
@@ -162,7 +162,7 @@ void App::PollFirmwareUserSettingsEditRequest()
             auto picker = std::make_unique<LanguagePickerBottomSheetView>(
                 &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
                 lang);
-            _dialogPresenter.ReplaceDialog(std::move(picker));
+            _dialogPresenter.ReplaceDialogImmediately(std::move(picker));
             break;
         }
         default:
@@ -252,7 +252,7 @@ void App::PollFirmwareUserSettingsEditResult()
         auto infoDialog = std::make_unique<SettingsInfoBottomSheetView>(
             &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
             restoredSelection);
-        _dialogPresenter.ReplaceDialog(std::move(infoDialog));
+        _dialogPresenter.ReplaceDialogImmediately(std::move(infoDialog));
         return;
     }
 
@@ -274,7 +274,7 @@ void App::PollFirmwareUserSettingsEditResult()
         auto infoDialog = std::make_unique<SettingsInfoBottomSheetView>(
             &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
             restoredSelection);
-        _dialogPresenter.ReplaceDialog(std::move(infoDialog));
+        _dialogPresenter.ReplaceDialogImmediately(std::move(infoDialog));
         return;
     }
 }
