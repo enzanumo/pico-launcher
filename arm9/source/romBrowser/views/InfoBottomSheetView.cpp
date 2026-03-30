@@ -1166,12 +1166,27 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
 
 void SettingsInfoBottomSheetView::UpdateDebugPageText()
 {
+    const bool showInitialSetupPrompt = !Environment::IsDsiMode();
+
     _pageTitleLabel.SetText("Debug");
     _pageSummaryLabel.SetText("");
     _pageStatusLabel.SetText(_debugMenuSelection == 0 ? "> Status:" : "  Status:");
     _pageValueLabel.SetText(_romBrowserController->IsDebugLogFileEnabled() ? "ON" : "OFF");
     _pageDetailLabel1.SetText(_debugMenuSelection == 1 ? "> View All Logs" : "  View All Logs");
-    _pageMetaLabel.SetText("");
+    if (showInitialSetupPrompt)
+    {
+        char settingsLostLine[48];
+        mini_snprintf(settingsLostLine, sizeof(settingsLostLine), "%c DS Menu Initial Setup: %s",
+            _debugMenuSelection == 2 ? '>' : ' ',
+            PersonalData->settingsLost ? "ON" : "OFF");
+        _pageMetaLabel.SetText(settingsLostLine);
+    }
+    else
+    {
+        _pageMetaLabel.SetText("");
+        if (_debugMenuSelection > 1)
+            _debugMenuSelection = 1;
+    }
 }
 
 static const char16_t* getFirmwareColorText()
@@ -1261,12 +1276,6 @@ static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength)
         outText[outIdx++] = (char16_t)ch;
     }
 
-    if (outIdx == 0)
-    {
-        StringUtil::Copy(outText, kUnknownText, outTextLength);
-        return;
-    }
-
     outText[outIdx] = 0;
 }
 
@@ -1292,12 +1301,6 @@ static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength)
             break;
 
         outText[outIdx++] = (char16_t)ch;
-    }
-
-    if (outIdx == 0)
-    {
-        StringUtil::Copy(outText, kUnknownText, outTextLength);
-        return;
     }
 
     outText[outIdx] = 0;
@@ -1704,6 +1707,7 @@ void SettingsInfoBottomSheetView::Update()
 
     if (_page == Page::DebugLogs)
     {
+        const bool showInitialSetupPrompt = !Environment::IsDsiMode();
         _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
         hideLabel(_pageSummaryLabel);
         _pageStatusLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y);
@@ -1717,7 +1721,10 @@ void SettingsInfoBottomSheetView::Update()
         infoY += INFO_LINE_SPACING + 2;
         _touchLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
         _touchValueLabel.SetPosition(INFO_LEFT_LABEL_X + 52, infoY - 2);
-        hideLabel(_pageMetaLabel);
+        if (showInitialSetupPrompt)
+            _pageMetaLabel.SetPosition(INFO_LEFT_LABEL_X, infoY + INFO_LINE_SPACING + 2);
+        else
+            hideLabel(_pageMetaLabel);
         hideLabels(_logListEntryLabels);
         hideLabels(_logViewerLineLabels);
         return;
@@ -1792,7 +1799,8 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _pageDetailLabel1.SetForegroundColor(
             (_page == Page::DebugLogs && _debugMenuSelection == 1) ? accentColor : fgVariant);
         _pageMetaLabel.SetBackgroundColor(bgColor);
-        _pageMetaLabel.SetForegroundColor(fgVariant);
+        _pageMetaLabel.SetForegroundColor(
+            (_page == Page::DebugLogs && _debugMenuSelection == 2) ? accentColor : fgVariant);
 
         for (int i = 0; i < kVisibleLogEntries; i++)
         {
@@ -1881,6 +1889,8 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             return false;
 
         case Page::DebugLogs:
+        {
+            const int maxDebugSelection = Environment::IsDsiMode() ? 1 : 2;
             if (inputProvider.Triggered(InputKey::B))
                 return SetPage(Page::Information), true;
             if (inputProvider.Triggered(InputKey::DpadUp))
@@ -1892,7 +1902,7 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             }
             if (inputProvider.Triggered(InputKey::DpadDown))
             {
-                if (_debugMenuSelection < 1)
+                if (_debugMenuSelection < maxDebugSelection)
                     _debugMenuSelection++;
                 UpdateDebugPageText();
                 return true;
@@ -1909,6 +1919,22 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                 UpdateDebugPageText();
                 return true;
             }
+            if (_debugMenuSelection == 2 && inputProvider.Triggered(InputKey::DpadLeft))
+            {
+                PersonalData->settingsLost = 0;
+                _romBrowserController->RequestFirmwareUserSettingsEdit(
+                    IRomBrowserController::kFirmwareWriteOnlyRequest);
+                UpdateDebugPageText();
+                return true;
+            }
+            if (_debugMenuSelection == 2 && inputProvider.Triggered(InputKey::DpadRight))
+            {
+                PersonalData->settingsLost = 1;
+                _romBrowserController->RequestFirmwareUserSettingsEdit(
+                    IRomBrowserController::kFirmwareWriteOnlyRequest);
+                UpdateDebugPageText();
+                return true;
+            }
             if (inputProvider.Triggered(InputKey::A))
             {
                 if (_debugMenuSelection == 0)
@@ -1916,13 +1942,21 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                     _romBrowserController->SetDebugLogFileEnabled(!_romBrowserController->IsDebugLogFileEnabled());
                     UpdateDebugPageText();
                 }
-                else
+                else if (_debugMenuSelection == 1)
                 {
                     SetPage(Page::LogFiles);
+                }
+                else
+                {
+                    PersonalData->settingsLost = PersonalData->settingsLost ? 0 : 1;
+                    _romBrowserController->RequestFirmwareUserSettingsEdit(
+                        IRomBrowserController::kFirmwareWriteOnlyRequest);
+                    UpdateDebugPageText();
                 }
                 return true;
             }
             return false;
+        }
         case Page::LogFiles:
             if (inputProvider.Triggered(InputKey::B))
                 return SetPage(Page::DebugLogs), true;

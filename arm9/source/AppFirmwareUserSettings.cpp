@@ -36,6 +36,11 @@ bool validateBirthdayDay(const char16_t* text, int len, void*)
     return v >= 1 && v <= 31;
 }
 
+bool validateUserName(const char16_t*, int len, void*)
+{
+    return len > 0;
+}
+
 int maxDaysInMonth(int month)
 {
     switch (month)
@@ -96,9 +101,10 @@ void App::PollFirmwareUserSettingsEditRequest()
 
             auto kbd = std::make_unique<KeyboardBottomSheetView>(
                 &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
-                u"Enter username (max 10 chars)");
+                u"Enter username (1-10 chars)");
             kbd->SetMaxInputLength(10);
             kbd->SetInitialText(initial);
+            kbd->SetValidateFunc(validateUserName);
             _dialogPresenter.ShowDialogOverlay(std::move(kbd));
             break;
         }
@@ -281,6 +287,8 @@ void App::ApplyFirmwareUserSettingsEditResult(int fieldId, const char16_t* text,
     {
         case IRomBrowserController::kFirmwareUserNameField:
         {
+            if (len <= 0)
+                break;
             if (len > 10)
                 len = 10;
             for (int i = 0; i < 10; i++)
