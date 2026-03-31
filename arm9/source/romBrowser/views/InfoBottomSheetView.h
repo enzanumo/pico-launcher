@@ -140,9 +140,11 @@ private:
         LogViewer
     };
 
+    int GetBrightnessFieldIndex() const;
     int GetTimeFieldIndex() const;
     void HandleInfoFieldAction();
     bool CycleInfoFieldValue(int delta);
+    void CycleBrightness(int delta);
     void RefreshInfoLineContent(int fieldId);
     void RefreshClockInfoLine();
     void RefreshVisibleInfoLabel(int visibleIndex);
@@ -229,4 +231,5 @@ private:
     int _lastLayoutY = -1000;
     Page _lastLaidOutPage = Page::LogViewer;
     bool _lastStartUpHintVisible = false;
+    u8 _displayedBacklightLevel = 0xFF;
 };

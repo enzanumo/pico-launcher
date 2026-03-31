@@ -22,4 +22,7 @@ struct AppStateBin
 
     /// File logging toggle for launcher debug messages.
     u8 debugLogFileEnabled = 0;
+
+    /// Backlight brightness level (0=Low, 1=Medium, 2=High, 3=Max). 0xFF = not set.
+    u8 backlightLevel = 0xFF;
 };

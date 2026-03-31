@@ -43,6 +43,7 @@
 #include "gui/Gx.h"
 #include "splashTop.h"
 #include "App.h"
+#include "sharedMemory.h"
 #include "fat/Directory.h"
 #include "services/Localization/Localization.h"
 
@@ -1144,6 +1145,23 @@ void App::Update()
         HandleRomBrowserViewModelInvalidated();
     }
 
+    const bool startHeld = !Environment::IsDsiMode()
+        && _inputProvider.Current(InputKey::Start);
+    if (startHeld && _inputProvider.Triggered(InputKey::R))
+    {
+        int level = ((int)(SHARED_BACKLIGHT_LEVEL & 3) + 1) & 3;
+        SHARED_BACKLIGHT_LEVEL = (u8)level;
+        SHARED_BACKLIGHT_APPLY = 1;
+        _romBrowserController.MarkStateDirty();
+    }
+    if (startHeld && _inputProvider.Triggered(InputKey::L))
+    {
+        int level = ((int)(SHARED_BACKLIGHT_LEVEL & 3) - 1) & 3;
+        SHARED_BACKLIGHT_LEVEL = (u8)level;
+        SHARED_BACKLIGHT_APPLY = 1;
+        _romBrowserController.MarkStateDirty();
+    }
+
     bool isRomBrowserVisible = IsRomBrowserVisible();
     if (isRomBrowserVisible && !_exit && curState != RomBrowserState::Launching)
     {
@@ -1151,10 +1169,15 @@ void App::Update()
         const bool blockNonBInput = _dialogPresenter.ShouldBlockNonBInput()
             || _quickMenuPresenter.ShouldBlockNonBInput();
         auto* currentDialog = _dialogPresenter.GetCurrentDialog();
-        const MaskedInputProvider bOnlyInput(_inputRepeater, InputKey::B);
+        const MaskedInputProvider noShoulderInput(_inputRepeater,
+            ~(InputKey::L | InputKey::R));
+        const InputProvider& baseInput = startHeld
+            ? static_cast<const InputProvider&>(noShoulderInput)
+            : static_cast<const InputProvider&>(_inputRepeater);
+        const MaskedInputProvider bOnlyInput(baseInput, InputKey::B);
         const InputProvider& activeInput = blockNonBInput
             ? static_cast<const InputProvider&>(bOnlyInput)
-            : static_cast<const InputProvider&>(_inputRepeater);
+            : baseInput;
         bool handledBlockedBInput = false;
 
         if (blockNonBInput)
@@ -1170,7 +1193,7 @@ void App::Update()
         else if (!handledBlockedBInput && currentDialog && !_focusManager.GetCurrentFocus())
             currentDialog->HandleInput(activeInput, _focusManager);
         else if (!handledBlockedBInput && !blockNonBInput)
-            _focusManager.Update(_inputRepeater);
+            _focusManager.Update(baseInput);
 
         if (!blockNonBInput)
         {
@@ -1346,6 +1369,12 @@ void App::LoadAppStateBin()
         auto& appSettings = _appSettingsService.GetAppSettings();
         appSettings.layoutSlot = state.layoutSlot;
         _romBrowserController.InitializeDebugLogFileEnabled(state.debugLogFileEnabled != 0);
+
+        if (!Environment::IsDsiMode() && state.backlightLevel <= 3)
+        {
+            SHARED_BACKLIGHT_LEVEL = state.backlightLevel;
+            SHARED_BACKLIGHT_APPLY = 1;
+        }
     }
     else
     {
@@ -1364,6 +1393,7 @@ void App::SaveAppStateBinAsync()
     state.darkTheme         = _loadedDarkTheme ? 1u : 0u;
     state.layoutSlot        = appSettings.layoutSlot;
     state.debugLogFileEnabled = _romBrowserController.IsDebugLogFileEnabled() ? 1u : 0u;
+    state.backlightLevel = Environment::IsDsiMode() ? 0xFF : (SHARED_BACKLIGHT_LEVEL & 3);
 
     u32 length = 0;
     auto buf = _stateBinSerializer.SerializeToBuffer(&state, length);

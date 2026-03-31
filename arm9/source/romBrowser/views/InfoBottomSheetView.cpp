@@ -24,6 +24,7 @@
 #include "themes/FontType.h"
 #include "themes/IFontRepository.h"
 #include "themes/material/MaterialColorScheme.h"
+#include "sharedMemory.h"
 #include "../IRomBrowserController.h"
 #include "InfoBottomSheetView.h"
 
@@ -272,6 +273,7 @@ static const char16_t* getModeValueText() { return ((PicoLoaderBootDrive)(pload_
 static const char16_t* getConsoleValueText() { return Environment::IsDsiMode() ? u"DSi / 3DS" : u"DS / DS Lite"; }
 static const char16_t* getFirmwareColorText();
 static const char16_t* getFirmwareLanguageText();
+static const char* getBacklightLevelText(u8 level);
 static int getUsrcheatSource();
 static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength);
 static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength);
@@ -1049,6 +1051,15 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
         setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
     }
 
+    if (!Environment::IsDsiMode())
+    {
+        char blLine[96];
+        mini_snprintf(blLine, sizeof(blLine), "Brightness: %s",
+            getBacklightLevelText(SHARED_BACKLIGHT_LEVEL));
+        setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, blLine);
+        _displayedBacklightLevel = SHARED_BACKLIGHT_LEVEL;
+    }
+
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "");
 
     RefreshStartUpHintText();
@@ -1131,6 +1142,16 @@ void SettingsInfoBottomSheetView::RefreshInfoLineContent(int fieldId)
     char16_t line16[96];
     char16_t text16[32];
     char line8[96];
+
+    if (fieldId == GetBrightnessFieldIndex())
+    {
+        mini_snprintf(line8, sizeof(line8), "Brightness: %s",
+            getBacklightLevelText(SHARED_BACKLIGHT_LEVEL));
+        setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line8);
+        _displayedBacklightLevel = SHARED_BACKLIGHT_LEVEL;
+        RefreshInfoLabelForLineIndex(fieldId);
+        return;
+    }
 
     switch (fieldId)
     {
@@ -1433,6 +1454,18 @@ void SettingsInfoBottomSheetView::RefreshLayout()
     _lastLaidOutPage = _page;
     _lastStartUpHintVisible = showStartUpHint;
     _layoutDirty = false;
+}
+
+static const char* getBacklightLevelText(u8 level)
+{
+    switch (level & 3)
+    {
+        case 0: return "Low";
+        case 1: return "Medium";
+        case 2: return "High";
+        case 3: return "Max";
+        default: return "?";
+    }
 }
 
 static const char16_t* getFirmwareColorText()
@@ -1896,6 +1929,10 @@ void SettingsInfoBottomSheetView::Update()
                 FlushDeferredFirmwareWrite();
         }
 
+        if (!Environment::IsDsiMode()
+            && (SHARED_BACKLIGHT_LEVEL & 3) != _displayedBacklightLevel)
+            RefreshInfoLineContent(GetBrightnessFieldIndex());
+
         if (_clockRefreshFramesRemaining <= 0)
         {
             RefreshClockInfoLine();
@@ -1930,9 +1967,14 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
     graphicsContext.ResetClipArea();
 }
 
+int SettingsInfoBottomSheetView::GetBrightnessFieldIndex() const
+{
+    return Environment::IsDsiMode() ? -1 : 7;
+}
+
 int SettingsInfoBottomSheetView::GetTimeFieldIndex() const
 {
-    return Environment::IsDsiMode() ? 5 : 7;
+    return Environment::IsDsiMode() ? 5 : 8;
 }
 
 void SettingsInfoBottomSheetView::HandleInfoFieldAction()
@@ -2010,7 +2052,24 @@ bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
         return true;
     }
 
+    if (sel == GetBrightnessFieldIndex())
+    {
+        CycleBrightness(delta);
+        return true;
+    }
+
     return false;
+}
+
+void SettingsInfoBottomSheetView::CycleBrightness(int delta)
+{
+    int level = (int)(SHARED_BACKLIGHT_LEVEL & 3) + delta;
+    if (level > 3) level = 0;
+    if (level < 0) level = 3;
+    SHARED_BACKLIGHT_LEVEL = (u8)level;
+    SHARED_BACKLIGHT_APPLY = 1;
+    RefreshInfoLineContent(GetBrightnessFieldIndex());
+    _romBrowserController->MarkStateDirty();
 }
 
 bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
