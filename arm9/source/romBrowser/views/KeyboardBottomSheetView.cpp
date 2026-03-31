@@ -471,6 +471,7 @@ void KeyboardBottomSheetView::SetInitialText(const char16_t* text)
     }
     _inputText[_inputLen] = 0;
     _cursorIndex = _inputLen;
+    ReevaluateAlphaMode();
     ResetCursorBlink();
     EnsureCursorVisible();
     UpdateInputLabel();
