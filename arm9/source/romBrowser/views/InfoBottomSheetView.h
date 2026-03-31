@@ -154,6 +154,7 @@ private:
     void RefreshLayout();
     void ScheduleDeferredFirmwareWrite();
     void FlushDeferredFirmwareWrite();
+    void PollFirmwareFieldChanges();
 
     struct LogFileEntry
     {
@@ -232,4 +233,9 @@ private:
     Page _lastLaidOutPage = Page::LogViewer;
     bool _lastStartUpHintVisible = false;
     u8 _displayedBacklightLevel = 0xFF;
+
+    u8 _snapshotNameLen = 0;
+    u8 _snapshotBirthDay = 0;
+    u8 _snapshotBirthMonth = 0;
+    u8 _snapshotMessageLen = 0;
 };

@@ -1065,6 +1065,11 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
     RefreshStartUpHintText();
     RefreshClockInfoLine();
 
+    _snapshotNameLen = PersonalData->nameLen;
+    _snapshotBirthDay = PersonalData->birthDay;
+    _snapshotBirthMonth = PersonalData->birthMonth;
+    _snapshotMessageLen = PersonalData->messageLen;
+
     if (_infoLineCount <= 0)
     {
         _infoSelection = 0;
@@ -1221,6 +1226,27 @@ void SettingsInfoBottomSheetView::RefreshClockInfoLine()
         bcdToDecimal(dateTime.time.second));
     setInfoLineText(_infoLineTexts[timeIdx], kInfoLineChars + 1, line8);
     RefreshInfoLabelForLineIndex(timeIdx);
+}
+
+void SettingsInfoBottomSheetView::PollFirmwareFieldChanges()
+{
+    if (PersonalData->nameLen != _snapshotNameLen)
+    {
+        _snapshotNameLen = PersonalData->nameLen;
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareUserNameField);
+    }
+    if (PersonalData->birthDay != _snapshotBirthDay
+        || PersonalData->birthMonth != _snapshotBirthMonth)
+    {
+        _snapshotBirthDay = PersonalData->birthDay;
+        _snapshotBirthMonth = PersonalData->birthMonth;
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareBirthdayField);
+    }
+    if (PersonalData->messageLen != _snapshotMessageLen)
+    {
+        _snapshotMessageLen = PersonalData->messageLen;
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareMessageField);
+    }
 }
 
 void SettingsInfoBottomSheetView::RebuildInfoPageContent()
@@ -1928,6 +1954,8 @@ void SettingsInfoBottomSheetView::Update()
             if (_pendingDeferredFirmwareWriteFramesRemaining <= 0)
                 FlushDeferredFirmwareWrite();
         }
+
+        PollFirmwareFieldChanges();
 
         if (!Environment::IsDsiMode()
             && (SHARED_BACKLIGHT_LEVEL & 3) != _displayedBacklightLevel)
