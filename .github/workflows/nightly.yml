@@ -38,13 +38,17 @@ jobs:
       - name: Read commit message
         if: github.event_name != 'pull_request'
         id: commit_message
-        shell: bash
-        run: |
-          {
-            echo 'body<<EOF'
-            git -C "$GITHUB_WORKSPACE" log -1 --pretty=%B
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { data } = await github.rest.repos.getCommit({
+              owner,
+              repo,
+              ref: context.sha,
+            });
+
+            core.setOutput('body', data.commit.message);
       - name: Remove previous prereleases and move nightly tag
         if: github.event_name != 'pull_request'
         uses: actions/github-script@v7
