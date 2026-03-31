@@ -49,12 +49,43 @@ public:
     }
     void RequestFirmwareUserSettingsEdit(int fieldId) override
     {
+        if (fieldId == kFirmwareWriteOnlyRequest)
+        {
+            if (_pendingFirmwareUserSettingsEdit == kNoFirmwareEditRequest)
+                _pendingFirmwareUserSettingsEdit = fieldId;
+            else
+                _pendingFirmwareUserSettingsWriteOnly = true;
+            return;
+        }
+
+        if (_pendingFirmwareUserSettingsEdit == kFirmwareWriteOnlyRequest)
+            _pendingFirmwareUserSettingsWriteOnly = true;
+
         _pendingFirmwareUserSettingsEdit = fieldId;
     }
     int ConsumeFirmwareUserSettingsEditRequest() override
     {
         int v = _pendingFirmwareUserSettingsEdit;
-        _pendingFirmwareUserSettingsEdit = kNoFirmwareEditRequest;
+        if (v != kNoFirmwareEditRequest)
+        {
+            if (_pendingFirmwareUserSettingsWriteOnly && v != kFirmwareWriteOnlyRequest)
+            {
+                _pendingFirmwareUserSettingsEdit = kFirmwareWriteOnlyRequest;
+                _pendingFirmwareUserSettingsWriteOnly = false;
+            }
+            else
+            {
+                _pendingFirmwareUserSettingsEdit = kNoFirmwareEditRequest;
+            }
+            return v;
+        }
+
+        if (_pendingFirmwareUserSettingsWriteOnly)
+        {
+            _pendingFirmwareUserSettingsWriteOnly = false;
+            return kFirmwareWriteOnlyRequest;
+        }
+
         return v;
     }
     void ShowDisplaySettings() override;
@@ -181,6 +212,7 @@ private:
     bool _directMenuAccess = false;
     bool _debugLogFileEnabled = false;
     int _pendingFirmwareUserSettingsEdit = kNoFirmwareEditRequest;
+    bool _pendingFirmwareUserSettingsWriteOnly = false;
     QuickMenuAction _quickMenuAction = QuickMenuAction::None;
     std::unique_ptr<CoverRepository> _coverRepository;
     ExtensionFileTypeProvider _fileTypeProvider;

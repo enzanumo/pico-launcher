@@ -143,6 +143,15 @@ private:
     int GetTimeFieldIndex() const;
     void HandleInfoFieldAction();
     bool CycleInfoFieldValue(int delta);
+    void RefreshInfoLineContent(int fieldId);
+    void RefreshClockInfoLine();
+    void RefreshVisibleInfoLabel(int visibleIndex);
+    void RefreshInfoLabelForLineIndex(int lineIndex);
+    void RebuildInfoPageContent();
+    void RefreshVisualStyles();
+    void RefreshLayout();
+    void ScheduleDeferredFirmwareWrite();
+    void FlushDeferredFirmwareWrite();
 
     struct LogFileEntry
     {
@@ -179,7 +188,7 @@ private:
     int _infoLineCount = 0;
     int _infoScroll = 0;
     int _infoSelection = 0;
-    int _infoRefreshFramesRemaining = 0;
+    int _clockRefreshFramesRemaining = 0;
 
     Label2DView _modeLabel;
     Label2DView _consoleLabel;
@@ -212,4 +221,12 @@ private:
     int  _touchY = 0;
     int  _displayedTouchX = -1;
     int  _displayedTouchY = -1;
+
+    bool _styleDirty = true;
+    bool _layoutDirty = true;
+    bool _pendingDeferredFirmwareWrite = false;
+    int _pendingDeferredFirmwareWriteFramesRemaining = 0;
+    int _lastLayoutY = -1000;
+    Page _lastLaidOutPage = Page::LogViewer;
+    bool _lastStartUpHintVisible = false;
 };

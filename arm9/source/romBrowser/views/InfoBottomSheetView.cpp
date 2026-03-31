@@ -58,7 +58,8 @@
 namespace
 {
 constexpr u32 kMaxLogReadBytes = 16 * 1024;
-constexpr int kInfoRefreshIntervalFrames = 30;
+constexpr int kClockRefreshIntervalFrames = 30;
+constexpr int kDeferredFirmwareWriteFrames = 12;
 constexpr char16_t kUnknownText[] = u"Unknown";
 constexpr int kColorPickerGridPanelX = 22;
 constexpr int kColorPickerGridPanelY = 28;
@@ -915,12 +916,9 @@ SettingsInfoBottomSheetView::SettingsInfoBottomSheetView(IRomBrowserController* 
         label.SetHorizontalAlignment(Alignment::Center);
     UpdateTouchLabelText(0, 0);
     UpdateDebugPageText();
-    BuildInfoLines();
-    _infoRefreshFramesRemaining = kInfoRefreshIntervalFrames;
+    RebuildInfoPageContent();
     if (initialSelection >= 0 && initialSelection < _infoLineCount)
         SetInfoSelection(initialSelection);
-    else
-        RefreshInfoLabels();
 
     AddChildTail(&_titleLabel);
     for (auto& label : _infoLineLabels)
@@ -984,6 +982,31 @@ void SettingsInfoBottomSheetView::RefreshStartUpHintText()
     }
 }
 
+void SettingsInfoBottomSheetView::RefreshVisibleInfoLabel(int visibleIndex)
+{
+    if (visibleIndex < 0 || visibleIndex >= kVisibleInfoLines)
+        return;
+
+    const int lineIndex = _infoScroll + visibleIndex;
+    if (lineIndex < _infoLineCount)
+    {
+        _infoLineTexts[lineIndex][0] = (lineIndex == _infoSelection) ? '>' : ' ';
+        _infoLineLabels[visibleIndex].SetText(_infoLineTexts[lineIndex]);
+    }
+    else
+        _infoLineLabels[visibleIndex].SetText(u"");
+}
+
+void SettingsInfoBottomSheetView::RefreshInfoLabelForLineIndex(int lineIndex)
+{
+    if (lineIndex < 0 || lineIndex >= _infoLineCount)
+        return;
+
+    _infoLineTexts[lineIndex][0] = (lineIndex == _infoSelection) ? '>' : ' ';
+    if (lineIndex >= _infoScroll && lineIndex < _infoScroll + kVisibleInfoLines)
+        RefreshVisibleInfoLabel(lineIndex - _infoScroll);
+}
+
 void SettingsInfoBottomSheetView::BuildInfoLines()
 {
     memset(_infoLineTexts, 0, sizeof(_infoLineTexts));
@@ -1026,18 +1049,10 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
         setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
     }
 
-    rtc_datetime_t dateTime = {};
-    rtc_readDateTime(&dateTime);
-    mini_snprintf(line8, sizeof(line8), "%02u/%02u/%04u     %02u:%02u:%02u",
-        bcdToDecimal(dateTime.date.monthDay),
-        bcdToDecimal(dateTime.date.month),
-        2000 + bcdToDecimal(dateTime.date.year),
-        bcdToDecimal(dateTime.time.hour),
-        bcdToDecimal(dateTime.time.minute),
-        bcdToDecimal(dateTime.time.second));
-    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line8);
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "");
 
     RefreshStartUpHintText();
+    RefreshClockInfoLine();
 
     if (_infoLineCount <= 0)
     {
@@ -1062,17 +1077,8 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
 
 void SettingsInfoBottomSheetView::RefreshInfoLabels()
 {
-    for (int i = 0; i < _infoLineCount; i++)
-        _infoLineTexts[i][0] = (i == _infoSelection) ? '>' : ' ';
-
     for (int i = 0; i < kVisibleInfoLines; i++)
-    {
-        const int lineIndex = _infoScroll + i;
-        if (lineIndex < _infoLineCount)
-            _infoLineLabels[i].SetText(_infoLineTexts[lineIndex]);
-        else
-            _infoLineLabels[i].SetText(u"");
-    }
+        RefreshVisibleInfoLabel(i);
 }
 
 void SettingsInfoBottomSheetView::SetInfoSelection(int index)
@@ -1082,8 +1088,14 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
         _infoSelection = 0;
         _infoScroll = 0;
         RefreshInfoLabels();
+        _styleDirty = true;
+        _layoutDirty = true;
         return;
     }
+
+    const int oldSelection = _infoSelection;
+    const int oldScroll = _infoScroll;
+    const bool oldShowStartUpHint = ShouldShowStartUpHint();
 
     if (index < 0)
         index = 0;
@@ -1096,7 +1108,107 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
     else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
         _infoScroll = _infoSelection - kVisibleInfoLines + 1;
 
+    if (oldScroll != _infoScroll)
+    {
+        RefreshInfoLabels();
+    }
+    else if (oldSelection != _infoSelection)
+    {
+        RefreshInfoLabelForLineIndex(oldSelection);
+        RefreshInfoLabelForLineIndex(_infoSelection);
+    }
+
+    _styleDirty = true;
+    if (oldShowStartUpHint != ShouldShowStartUpHint())
+        _layoutDirty = true;
+}
+
+void SettingsInfoBottomSheetView::RefreshInfoLineContent(int fieldId)
+{
+    if (fieldId < 0 || fieldId >= _infoLineCount)
+        return;
+
+    char16_t line16[96];
+    char16_t text16[32];
+    char line8[96];
+
+    switch (fieldId)
+    {
+        case IRomBrowserController::kFirmwareUserNameField:
+            copyUserNameFromFirmware(text16, sizeof(text16) / sizeof(text16[0]));
+            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"User Name", text16);
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
+            break;
+        case IRomBrowserController::kFirmwareBirthdayField:
+            copyBirthDateFromFirmware(text16, sizeof(text16) / sizeof(text16[0]));
+            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Birthday", text16);
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
+            break;
+        case IRomBrowserController::kFirmwareMessageField:
+            copyUserMessageFromFirmware(text16, sizeof(text16) / sizeof(text16[0]));
+            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Message", text16);
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
+            break;
+        case IRomBrowserController::kFirmwareThemeField:
+            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Color", getFirmwareColorText());
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
+            break;
+        case IRomBrowserController::kFirmwareLanguageField:
+            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"System Language", getFirmwareLanguageText());
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
+            break;
+        case IRomBrowserController::kFirmwareAutoModeField:
+            if (Environment::IsDsiMode())
+                return;
+            mini_snprintf(line8, sizeof(line8), "Start-up: %s",
+                PersonalData->autoMode ? "Auto Mode" : "Manual Mode");
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line8);
+            RefreshStartUpHintText();
+            break;
+        case IRomBrowserController::kFirmwareGbaScreenField:
+            if (Environment::IsDsiMode())
+                return;
+            mini_snprintf(line8, sizeof(line8), "GBA Mode: %s",
+                PersonalData->gbaScreen ? "Touch Screen" : "Top Screen");
+            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line8);
+            break;
+        default:
+            return;
+    }
+
+    RefreshInfoLabelForLineIndex(fieldId);
+}
+
+void SettingsInfoBottomSheetView::RefreshClockInfoLine()
+{
+    if (_infoLineCount <= 0)
+        return;
+
+    const int timeIdx = GetTimeFieldIndex();
+    if (timeIdx < 0 || timeIdx >= _infoLineCount)
+        return;
+
+    char line8[96];
+    rtc_datetime_t dateTime = {};
+    rtc_readDateTime(&dateTime);
+    mini_snprintf(line8, sizeof(line8), "%02u/%02u/%04u     %02u:%02u:%02u",
+        bcdToDecimal(dateTime.date.monthDay),
+        bcdToDecimal(dateTime.date.month),
+        2000 + bcdToDecimal(dateTime.date.year),
+        bcdToDecimal(dateTime.time.hour),
+        bcdToDecimal(dateTime.time.minute),
+        bcdToDecimal(dateTime.time.second));
+    setInfoLineText(_infoLineTexts[timeIdx], kInfoLineChars + 1, line8);
+    RefreshInfoLabelForLineIndex(timeIdx);
+}
+
+void SettingsInfoBottomSheetView::RebuildInfoPageContent()
+{
+    BuildInfoLines();
     RefreshInfoLabels();
+    _clockRefreshFramesRemaining = kClockRefreshIntervalFrames;
+    _styleDirty = true;
+    _layoutDirty = true;
 }
 
 void SettingsInfoBottomSheetView::UpdateDebugPageText()
@@ -1122,6 +1234,205 @@ void SettingsInfoBottomSheetView::UpdateDebugPageText()
         if (_debugMenuSelection > 1)
             _debugMenuSelection = 1;
     }
+
+    _styleDirty = true;
+}
+
+void SettingsInfoBottomSheetView::ScheduleDeferredFirmwareWrite()
+{
+    _pendingDeferredFirmwareWrite = true;
+    _pendingDeferredFirmwareWriteFramesRemaining = kDeferredFirmwareWriteFrames;
+}
+
+void SettingsInfoBottomSheetView::FlushDeferredFirmwareWrite()
+{
+    if (!_pendingDeferredFirmwareWrite)
+        return;
+
+    _pendingDeferredFirmwareWrite = false;
+    _pendingDeferredFirmwareWriteFramesRemaining = 0;
+    _romBrowserController->RequestFirmwareUserSettingsEdit(
+        IRomBrowserController::kFirmwareWriteOnlyRequest);
+}
+
+void SettingsInfoBottomSheetView::RefreshVisualStyles()
+{
+    auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    auto fgColor = _materialColorScheme->onSurface;
+    auto fgVariant = _materialColorScheme->onSurfaceVariant;
+    auto accentColor = _materialColorScheme->primary;
+    auto offColor = _materialColorScheme->outline;
+
+    _titleLabel.SetBackgroundColor(bgColor);
+    _titleLabel.SetForegroundColor(fgColor);
+
+    for (int i = 0; i < kVisibleInfoLines; i++)
+    {
+        const int lineIndex = _infoScroll + i;
+        _infoLineLabels[i].SetBackgroundColor(bgColor);
+        _infoLineLabels[i].SetForegroundColor(
+            (_page == Page::Information && lineIndex == _infoSelection && lineIndex < _infoLineCount)
+                ? accentColor
+                : fgColor);
+    }
+
+    _modeLabel.SetBackgroundColor(bgColor);
+    _modeLabel.SetForegroundColor(fgVariant);
+    _consoleLabel.SetBackgroundColor(bgColor);
+    _consoleLabel.SetForegroundColor(fgVariant);
+    _usrcheatLabel.SetBackgroundColor(bgColor);
+    _usrcheatLabel.SetForegroundColor(fgVariant);
+    _touchLabel.SetBackgroundColor(bgColor);
+    _touchLabel.SetForegroundColor(fgVariant);
+    _touchValueLabel.SetBackgroundColor(bgColor);
+    _touchValueLabel.SetForegroundColor(fgColor);
+    for (auto& label : _startUpHintLabels)
+    {
+        label.SetBackgroundColor(bgColor);
+        label.SetForegroundColor(fgVariant);
+    }
+    _pageTitleLabel.SetBackgroundColor(bgColor);
+    _pageTitleLabel.SetForegroundColor(accentColor);
+    _pageSummaryLabel.SetBackgroundColor(bgColor);
+    _pageSummaryLabel.SetForegroundColor(_page == Page::LogViewer ? fgColor : fgVariant);
+    _pageStatusLabel.SetBackgroundColor(bgColor);
+    _pageStatusLabel.SetForegroundColor(
+        (_page == Page::DebugLogs && _debugMenuSelection == 0) ? accentColor : fgVariant);
+    _pageValueLabel.SetBackgroundColor(bgColor);
+    _pageValueLabel.SetForegroundColor(
+        (_page == Page::DebugLogs && _debugMenuSelection == 0)
+            ? accentColor
+            : (_romBrowserController->IsDebugLogFileEnabled() ? fgColor : offColor));
+    _pageDetailLabel1.SetBackgroundColor(bgColor);
+    _pageDetailLabel1.SetForegroundColor(
+        (_page == Page::DebugLogs && _debugMenuSelection == 1) ? accentColor : fgVariant);
+    _pageMetaLabel.SetBackgroundColor(bgColor);
+    _pageMetaLabel.SetForegroundColor(
+        (_page == Page::DebugLogs && _debugMenuSelection == 2) ? accentColor : fgVariant);
+
+    for (int i = 0; i < kVisibleLogEntries; i++)
+    {
+        const int entryIndex = _logFileScroll + i;
+        _logListEntryLabels[i].SetBackgroundColor(bgColor);
+        _logListEntryLabels[i].SetForegroundColor(
+            (_page == Page::LogFiles && entryIndex == _selectedLogFile && entryIndex < _logFileCount)
+                ? accentColor
+                : fgVariant);
+    }
+
+    for (auto& label : _logViewerLineLabels)
+    {
+        label.SetBackgroundColor(bgColor);
+        label.SetForegroundColor(fgColor);
+    }
+
+    _styleDirty = false;
+}
+
+void SettingsInfoBottomSheetView::RefreshLayout()
+{
+    const bool showStartUpHint = ShouldShowStartUpHint();
+
+    _titleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
+
+    if (_page == Page::Information)
+    {
+        for (int i = 0; i < kVisibleInfoLines; i++)
+            _infoLineLabels[i].SetPosition(INFO_LEFT_LABEL_X, _position.y + INFO_FIRST_LABEL_Y + i * INFO_LINE_SPACING);
+
+        if (showStartUpHint)
+        {
+            for (int i = 0; i < kStartUpHintLines; i++)
+            {
+                _startUpHintLabels[i].SetPosition(
+                    STARTUP_HINT_TEXT_X,
+                    _position.y + STARTUP_HINT_LINE1_Y + i * STARTUP_HINT_LINE_SPACING);
+            }
+        }
+        else
+        {
+            hideLabels(_startUpHintLabels);
+        }
+
+        hideLabel(_consoleLabel);
+        hideLabel(_modeLabel);
+        hideLabel(_usrcheatLabel);
+        hideLabel(_touchLabel);
+        hideLabel(_touchValueLabel);
+        hideLabel(_pageTitleLabel);
+        hideLabel(_pageSummaryLabel);
+        hideLabel(_pageStatusLabel);
+        hideLabel(_pageValueLabel);
+        hideLabel(_pageDetailLabel1);
+        hideLabel(_pageMetaLabel);
+        hideLabels(_logListEntryLabels);
+        hideLabels(_logViewerLineLabels);
+    }
+    else
+    {
+        hideLabels(_infoLineLabels);
+
+        hideLabel(_consoleLabel);
+        hideLabel(_modeLabel);
+        hideLabel(_usrcheatLabel);
+        hideLabel(_touchLabel);
+        hideLabel(_touchValueLabel);
+        hideLabels(_startUpHintLabels);
+
+        if (_page == Page::LogViewer)
+        {
+            _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
+            _pageSummaryLabel.SetPosition(VIEWER_FILE_LABEL_X, _position.y + VIEWER_FILE_LABEL_Y);
+            hideLabel(_pageStatusLabel);
+            hideLabel(_pageValueLabel);
+            hideLabel(_pageDetailLabel1);
+            hideLabels(_logListEntryLabels);
+            _pageMetaLabel.SetPosition(VIEWER_META_LABEL_X, _position.y + VIEWER_META_LABEL_Y);
+            for (int i = 0; i < kVisibleLogViewerLines; i++)
+                _logViewerLineLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + VIEWER_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
+        }
+        else if (_page == Page::DebugLogs)
+        {
+            const bool showInitialSetupPrompt = !Environment::IsDsiMode();
+            _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
+            hideLabel(_pageSummaryLabel);
+            _pageStatusLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y);
+            _pageValueLabel.SetPosition(DEBUG_VALUE_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y - 2);
+            _pageDetailLabel1.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_OPTION_LABEL_Y);
+            int infoY = _position.y + DEBUG_OPTION_LABEL_Y + INFO_LINE_SPACING + INFO_GAP;
+            _consoleLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+            _modeLabel.SetPosition(INFO_RIGHT_LABEL_X, infoY);
+            infoY += INFO_LINE_SPACING;
+            _usrcheatLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+            infoY += INFO_LINE_SPACING + 2;
+            _touchLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
+            _touchValueLabel.SetPosition(INFO_LEFT_LABEL_X + 52, infoY - 2);
+            if (showInitialSetupPrompt)
+                _pageMetaLabel.SetPosition(INFO_LEFT_LABEL_X, infoY + INFO_LINE_SPACING + 2);
+            else
+                hideLabel(_pageMetaLabel);
+            hideLabels(_logListEntryLabels);
+            hideLabels(_logViewerLineLabels);
+        }
+        else
+        {
+            _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
+            _pageSummaryLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_SUMMARY_LABEL_Y);
+            hideLabel(_pageStatusLabel);
+            hideLabel(_pageValueLabel);
+            hideLabel(_pageDetailLabel1);
+            hideLabel(_pageMetaLabel);
+            hideLabels(_logViewerLineLabels);
+
+            for (int i = 0; i < kVisibleLogEntries; i++)
+                _logListEntryLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
+        }
+    }
+
+    _lastLayoutY = _position.y;
+    _lastLaidOutPage = _page;
+    _lastStartUpHintVisible = showStartUpHint;
+    _layoutDirty = false;
 }
 
 static const char16_t* getFirmwareColorText()
@@ -1274,6 +1585,7 @@ void SettingsInfoBottomSheetView::SetSelectedLogFile(int index)
         _selectedLogFile = 0;
         _logFileScroll = 0;
         RefreshLogListLabels();
+        _styleDirty = true;
         return;
     }
     if (index < 0)
@@ -1286,6 +1598,7 @@ void SettingsInfoBottomSheetView::SetSelectedLogFile(int index)
     else if (_selectedLogFile >= _logFileScroll + kVisibleLogEntries)
         _logFileScroll = _selectedLogFile - kVisibleLogEntries + 1;
     RefreshLogListLabels();
+    _styleDirty = true;
 }
 
 void SettingsInfoBottomSheetView::SetLogViewerScroll(int scroll)
@@ -1500,7 +1813,7 @@ bool SettingsInfoBottomSheetView::OpenSelectedLogFile()
     if (_logFileCount <= 0 || _selectedLogFile < 0 || _selectedLogFile >= _logFileCount)
         return false;
     LoadLogViewer(_logFiles[_selectedLogFile].fileName.GetString());
-    _page = Page::LogViewer;
+    SetPage(Page::LogViewer);
     return true;
 }
 
@@ -1525,13 +1838,15 @@ bool SettingsInfoBottomSheetView::DeleteSelectedLogFile()
 
 void SettingsInfoBottomSheetView::SetPage(Page page)
 {
+    if (_page == Page::Information && page != Page::Information)
+        FlushDeferredFirmwareWrite();
+
     if (_page == page)
     {
         switch (page)
         {
             case Page::Information:
-                BuildInfoLines();
-                RefreshInfoLabels();
+                RebuildInfoPageContent();
                 break;
             case Page::DebugLogs:
                 UpdateDebugPageText();
@@ -1550,9 +1865,7 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
     switch (_page)
     {
         case Page::Information:
-            _infoRefreshFramesRemaining = 0;
-            BuildInfoLines();
-            RefreshInfoLabels();
+            RebuildInfoPageContent();
             break;
         case Page::DebugLogs:
             UpdateDebugPageText();
@@ -1564,117 +1877,46 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
             RefreshLogViewerLabels();
             break;
     }
+
+    _styleDirty = true;
+    _layoutDirty = true;
 }
 
 void SettingsInfoBottomSheetView::Update()
 {
     BottomSheetView::Update();
-    _titleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
 
     if (_page == Page::Information)
     {
-        if (_infoRefreshFramesRemaining <= 0)
+        if (_pendingDeferredFirmwareWrite)
         {
-            BuildInfoLines();
-            RefreshInfoLabels();
-            _infoRefreshFramesRemaining = kInfoRefreshIntervalFrames;
+            if (_pendingDeferredFirmwareWriteFramesRemaining > 0)
+                _pendingDeferredFirmwareWriteFramesRemaining--;
+            if (_pendingDeferredFirmwareWriteFramesRemaining <= 0)
+                FlushDeferredFirmwareWrite();
+        }
+
+        if (_clockRefreshFramesRemaining <= 0)
+        {
+            RefreshClockInfoLine();
+            _clockRefreshFramesRemaining = kClockRefreshIntervalFrames;
         }
         else
         {
-            _infoRefreshFramesRemaining--;
+            _clockRefreshFramesRemaining--;
         }
-
-        for (int i = 0; i < kVisibleInfoLines; i++)
-            _infoLineLabels[i].SetPosition(INFO_LEFT_LABEL_X, _position.y + INFO_FIRST_LABEL_Y + i * INFO_LINE_SPACING);
-
-        if (ShouldShowStartUpHint())
-        {
-            for (int i = 0; i < kStartUpHintLines; i++)
-            {
-                _startUpHintLabels[i].SetPosition(
-                    STARTUP_HINT_TEXT_X,
-                    _position.y + STARTUP_HINT_LINE1_Y + i * STARTUP_HINT_LINE_SPACING);
-            }
-        }
-        else
-        {
-            hideLabels(_startUpHintLabels);
-        }
-
-        hideLabel(_consoleLabel);
-        hideLabel(_modeLabel);
-        hideLabel(_usrcheatLabel);
-        hideLabel(_touchLabel);
-        hideLabel(_touchValueLabel);
-        hideLabel(_pageTitleLabel);
-        hideLabel(_pageSummaryLabel);
-        hideLabel(_pageStatusLabel);
-        hideLabel(_pageValueLabel);
-        hideLabel(_pageDetailLabel1);
-        hideLabel(_pageMetaLabel);
-        hideLabels(_logListEntryLabels);
-        hideLabels(_logViewerLineLabels);
-        return;
     }
 
-    hideLabels(_infoLineLabels);
+    if (_styleDirty)
+        RefreshVisualStyles();
 
-    hideLabel(_consoleLabel);
-    hideLabel(_modeLabel);
-    hideLabel(_usrcheatLabel);
-    hideLabel(_touchLabel);
-    hideLabel(_touchValueLabel);
-    hideLabels(_startUpHintLabels);
-
-    if (_page == Page::LogViewer)
+    if (_layoutDirty
+        || _lastLayoutY != _position.y
+        || _lastLaidOutPage != _page
+        || _lastStartUpHintVisible != ShouldShowStartUpHint())
     {
-        _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
-        _pageSummaryLabel.SetPosition(VIEWER_FILE_LABEL_X, _position.y + VIEWER_FILE_LABEL_Y);
-        hideLabel(_pageStatusLabel);
-        hideLabel(_pageValueLabel);
-        hideLabel(_pageDetailLabel1);
-        hideLabels(_logListEntryLabels);
-        _pageMetaLabel.SetPosition(VIEWER_META_LABEL_X, _position.y + VIEWER_META_LABEL_Y);
-        for (int i = 0; i < kVisibleLogViewerLines; i++)
-            _logViewerLineLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + VIEWER_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
-        return;
+        RefreshLayout();
     }
-
-    if (_page == Page::DebugLogs)
-    {
-        const bool showInitialSetupPrompt = !Environment::IsDsiMode();
-        _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
-        hideLabel(_pageSummaryLabel);
-        _pageStatusLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y);
-        _pageValueLabel.SetPosition(DEBUG_VALUE_LABEL_X, _position.y + DEBUG_STATUS_LABEL_Y - 2);
-        _pageDetailLabel1.SetPosition(PAGE_LEFT_LABEL_X, _position.y + DEBUG_OPTION_LABEL_Y);
-        int infoY = _position.y + DEBUG_OPTION_LABEL_Y + INFO_LINE_SPACING + INFO_GAP;
-        _consoleLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
-        _modeLabel.SetPosition(INFO_RIGHT_LABEL_X, infoY);
-        infoY += INFO_LINE_SPACING;
-        _usrcheatLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
-        infoY += INFO_LINE_SPACING + 2;
-        _touchLabel.SetPosition(INFO_LEFT_LABEL_X, infoY);
-        _touchValueLabel.SetPosition(INFO_LEFT_LABEL_X + 52, infoY - 2);
-        if (showInitialSetupPrompt)
-            _pageMetaLabel.SetPosition(INFO_LEFT_LABEL_X, infoY + INFO_LINE_SPACING + 2);
-        else
-            hideLabel(_pageMetaLabel);
-        hideLabels(_logListEntryLabels);
-        hideLabels(_logViewerLineLabels);
-        return;
-    }
-
-    _pageTitleLabel.SetPosition(AUX_TITLE_LABEL_X, _position.y + AUX_TITLE_LABEL_Y);
-    _pageSummaryLabel.SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_SUMMARY_LABEL_Y);
-    hideLabel(_pageStatusLabel);
-    hideLabel(_pageValueLabel);
-    hideLabel(_pageDetailLabel1);
-    hideLabel(_pageMetaLabel);
-    hideLabels(_logViewerLineLabels);
-
-    for (int i = 0; i < kVisibleLogEntries; i++)
-        _logListEntryLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + LOG_FILES_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
 }
 
 void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
@@ -1682,79 +1924,7 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
     graphicsContext.SetClipArea(GetBounds());
 
     u32 oldPrio = graphicsContext.SetPriority(1);
-
-    {
-        auto bgColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-        auto fgColor = _materialColorScheme->onSurface;
-        auto fgVariant = _materialColorScheme->onSurfaceVariant;
-        auto accentColor = _materialColorScheme->primary;
-        auto offColor = _materialColorScheme->outline;
-
-        _titleLabel.SetBackgroundColor(bgColor);
-        _titleLabel.SetForegroundColor(fgColor);
-
-        for (int i = 0; i < kVisibleInfoLines; i++)
-        {
-            const int lineIndex = _infoScroll + i;
-            _infoLineLabels[i].SetBackgroundColor(bgColor);
-            _infoLineLabels[i].SetForegroundColor(
-                (_page == Page::Information && lineIndex == _infoSelection && lineIndex < _infoLineCount)
-                    ? accentColor
-                    : fgColor);
-        }
-
-        _modeLabel.SetBackgroundColor(bgColor);
-        _modeLabel.SetForegroundColor(fgVariant);
-        _consoleLabel.SetBackgroundColor(bgColor);
-        _consoleLabel.SetForegroundColor(fgVariant);
-        _usrcheatLabel.SetBackgroundColor(bgColor);
-        _usrcheatLabel.SetForegroundColor(fgVariant);
-        _touchLabel.SetBackgroundColor(bgColor);
-        _touchLabel.SetForegroundColor(fgVariant);
-        _touchValueLabel.SetBackgroundColor(bgColor);
-        _touchValueLabel.SetForegroundColor(fgColor);
-        for (auto& label : _startUpHintLabels)
-        {
-            label.SetBackgroundColor(bgColor);
-            label.SetForegroundColor(fgVariant);
-        }
-        _pageTitleLabel.SetBackgroundColor(bgColor);
-        _pageTitleLabel.SetForegroundColor(accentColor);
-        _pageSummaryLabel.SetBackgroundColor(bgColor);
-        _pageSummaryLabel.SetForegroundColor(_page == Page::LogViewer ? fgColor : fgVariant);
-        _pageStatusLabel.SetBackgroundColor(bgColor);
-        _pageStatusLabel.SetForegroundColor(
-            (_page == Page::DebugLogs && _debugMenuSelection == 0) ? accentColor : fgVariant);
-        _pageValueLabel.SetBackgroundColor(bgColor);
-        _pageValueLabel.SetForegroundColor(
-            (_page == Page::DebugLogs && _debugMenuSelection == 0)
-                ? accentColor
-                : (_romBrowserController->IsDebugLogFileEnabled() ? fgColor : offColor));
-        _pageDetailLabel1.SetBackgroundColor(bgColor);
-        _pageDetailLabel1.SetForegroundColor(
-            (_page == Page::DebugLogs && _debugMenuSelection == 1) ? accentColor : fgVariant);
-        _pageMetaLabel.SetBackgroundColor(bgColor);
-        _pageMetaLabel.SetForegroundColor(
-            (_page == Page::DebugLogs && _debugMenuSelection == 2) ? accentColor : fgVariant);
-
-        for (int i = 0; i < kVisibleLogEntries; i++)
-        {
-            const int entryIndex = _logFileScroll + i;
-            _logListEntryLabels[i].SetBackgroundColor(bgColor);
-            _logListEntryLabels[i].SetForegroundColor(
-                (_page == Page::LogFiles && entryIndex == _selectedLogFile && entryIndex < _logFileCount)
-                    ? accentColor
-                    : fgVariant);
-        }
-
-        for (auto& label : _logViewerLineLabels)
-        {
-            label.SetBackgroundColor(bgColor);
-            label.SetForegroundColor(fgColor);
-        }
-
-        BottomSheetView::Draw(graphicsContext);
-    }
+    BottomSheetView::Draw(graphicsContext);
 
     graphicsContext.SetPriority(oldPrio);
     graphicsContext.ResetClipArea();
@@ -1772,6 +1942,8 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
 
     if (sel == timeIdx)
         return;
+
+    FlushDeferredFirmwareWrite();
 
     if (sel == IRomBrowserController::kFirmwareUserNameField
         || sel == IRomBrowserController::kFirmwareBirthdayField
@@ -1798,11 +1970,11 @@ bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
             nextTheme += kThemeCount;
         while (nextTheme >= kThemeCount)
             nextTheme -= kThemeCount;
+        if ((u8)nextTheme == PersonalData->theme)
+            return false;
         PersonalData->theme = (u8)nextTheme;
-        _romBrowserController->RequestFirmwareUserSettingsEdit(
-            IRomBrowserController::kFirmwareWriteOnlyRequest);
-        BuildInfoLines();
-        RefreshInfoLabels();
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareThemeField);
+        ScheduleDeferredFirmwareWrite();
         return true;
     }
 
@@ -1814,31 +1986,27 @@ bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
             gridIndex += kLanguageCount;
         while (gridIndex >= kLanguageCount)
             gridIndex -= kLanguageCount;
+        if ((u8)kPickerGridToLang[gridIndex] == PersonalData->language)
+            return false;
         PersonalData->language = (u8)kPickerGridToLang[gridIndex];
-        _romBrowserController->RequestFirmwareUserSettingsEdit(
-            IRomBrowserController::kFirmwareWriteOnlyRequest);
-        BuildInfoLines();
-        RefreshInfoLabels();
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareLanguageField);
+        ScheduleDeferredFirmwareWrite();
         return true;
     }
 
     if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareAutoModeField)
     {
         PersonalData->autoMode = PersonalData->autoMode ? 0 : 1;
-        _romBrowserController->RequestFirmwareUserSettingsEdit(
-            IRomBrowserController::kFirmwareWriteOnlyRequest);
-        BuildInfoLines();
-        RefreshInfoLabels();
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareAutoModeField);
+        ScheduleDeferredFirmwareWrite();
         return true;
     }
 
     if (!Environment::IsDsiMode() && sel == IRomBrowserController::kFirmwareGbaScreenField)
     {
         PersonalData->gbaScreen = PersonalData->gbaScreen ? 0 : 1;
-        _romBrowserController->RequestFirmwareUserSettingsEdit(
-            IRomBrowserController::kFirmwareWriteOnlyRequest);
-        BuildInfoLines();
-        RefreshInfoLabels();
+        RefreshInfoLineContent(IRomBrowserController::kFirmwareGbaScreenField);
+        ScheduleDeferredFirmwareWrite();
         return true;
     }
 
@@ -1853,7 +2021,7 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
     {
         case Page::Information:
             if (inputProvider.Triggered(InputKey::B))
-                return _romBrowserController->HideDisplayInfo(), true;
+                return FlushDeferredFirmwareWrite(), _romBrowserController->HideDisplayInfo(), true;
             if (inputProvider.Triggered(InputKey::R))
                 return SetPage(Page::DebugLogs), true;
             if (inputProvider.Triggered(InputKey::DpadUp))
@@ -1993,5 +2161,6 @@ bool SettingsInfoBottomSheetView::HandleTouch(const TouchEvent& event, FocusMana
 
 void SettingsInfoBottomSheetView::OnDismissed()
 {
+    FlushDeferredFirmwareWrite();
     _romBrowserController->HideDisplayInfo();
 }
