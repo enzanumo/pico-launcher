@@ -167,6 +167,12 @@ private:
         Second
     };
 
+    enum class BirthdayPart
+    {
+        Day,
+        Month
+    };
+
     struct ClockState
     {
         int day = 1;
@@ -178,15 +184,31 @@ private:
         int weekDay = 0;
     };
 
+    struct BirthdayState
+    {
+        int day = 1;
+        int month = 1;
+    };
+
+    int GetBirthdayFieldIndex() const;
     int GetBrightnessFieldIndex() const;
     int GetTimeFieldIndex() const;
+    bool IsBirthdayLineSelected() const;
+    bool IsBirthdayEditing() const;
     bool IsClockLineSelected() const;
     bool IsClockEditing() const;
     void HandleInfoFieldAction();
     bool CycleInfoFieldValue(int delta);
     void CycleBrightness(int delta);
     void RefreshInfoLineContent(int fieldId);
+    void RefreshBirthdayInfoLine();
     void RefreshClockInfoLine();
+    void ToggleBirthdayFocusPart(int delta);
+    void BeginBirthdayEdit();
+    void CancelBirthdayEdit();
+    bool MoveBirthdayEditPart(int delta);
+    bool AdjustBirthdayEditValue(int delta);
+    bool CommitBirthdayEdit();
     void ToggleClockFocusField(int delta);
     void BeginClockFieldEdit();
     void CancelClockFieldEdit();
@@ -284,6 +306,11 @@ private:
     u8 _snapshotBirthDay = 0;
     u8 _snapshotBirthMonth = 0;
     u8 _snapshotMessageLen = 0;
+    BirthdayPart _birthdayFocusPart = BirthdayPart::Day;
+    bool _birthdayEditing = false;
+    BirthdayPart _birthdayEditPart = BirthdayPart::Day;
+    BirthdayState _birthdayDisplayState;
+    BirthdayState _birthdayEditState;
     ClockFocusField _clockFocusField = ClockFocusField::Date;
     ClockEditMode _clockEditMode = ClockEditMode::None;
     ClockDatePart _clockDatePart = ClockDatePart::Day;

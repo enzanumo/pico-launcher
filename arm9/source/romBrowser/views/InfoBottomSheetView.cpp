@@ -290,6 +290,31 @@ static void formatDateValue(
         mini_snprintf(outText, outTextLength, "%02d/%02d/%04d", day, month, year);
 }
 
+static void formatBirthdayValue(
+    char* outText, u32 outTextLength, int day, int month, int highlightedPart, int focusedPart)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    if (highlightedPart == 0)
+    {
+        mini_snprintf(outText, outTextLength, "{%02d}/%02d", day, month);
+        return;
+    }
+    if (highlightedPart == 1)
+    {
+        mini_snprintf(outText, outTextLength, "%02d/{%02d}", day, month);
+        return;
+    }
+
+    if (focusedPart == 0)
+        mini_snprintf(outText, outTextLength, "[%02d]/%02d", day, month);
+    else if (focusedPart == 1)
+        mini_snprintf(outText, outTextLength, "%02d/[%02d]", day, month);
+    else
+        mini_snprintf(outText, outTextLength, "%02d/%02d", day, month);
+}
+
 static void formatTimeValue(
     char* outText, u32 outTextLength, int hour, int minute, int second, int highlightedPart, bool highlightWhole)
 {
@@ -385,7 +410,6 @@ static const char* getBacklightLevelText(u8 level);
 static int getUsrcheatSource();
 static void copyUserNameFromFirmware(char16_t* outText, u32 outTextLength);
 static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength);
-static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength);
 static void buildTouchLine(char16_t* outText, u32 outTextLength, int x, int y);
 
 ColorPickerBottomSheetView::ColorPickerBottomSheetView(
@@ -1124,20 +1148,17 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
 
 
     char16_t userName[24];
-    char16_t birthDate[24];
     char16_t userMessage[32];
     char16_t line16[96];
     char line8[96];
 
     copyUserNameFromFirmware(userName, sizeof(userName) / sizeof(userName[0]));
-    copyBirthDateFromFirmware(birthDate, sizeof(birthDate) / sizeof(birthDate[0]));
     copyUserMessageFromFirmware(userMessage, sizeof(userMessage) / sizeof(userMessage[0]));
 
     buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"User Name", userName);
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
 
-    buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Birthday", birthDate);
-    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "");
 
     buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Message", userMessage);
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line16);
@@ -1171,6 +1192,7 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "");
 
     RefreshStartUpHintText();
+    RefreshBirthdayInfoLine();
     RefreshClockInfoLine();
 
     _snapshotNameLen = PersonalData->nameLen;
@@ -1220,6 +1242,7 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
     const int oldSelection = _infoSelection;
     const int oldScroll = _infoScroll;
     const bool oldShowStartUpHint = ShouldShowStartUpHint();
+    const int birthdayIdx = GetBirthdayFieldIndex();
     const int timeIdx = GetTimeFieldIndex();
 
     if (index < 0)
@@ -1233,6 +1256,8 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
     else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
         _infoScroll = _infoSelection - kVisibleInfoLines + 1;
 
+    if (oldSelection == birthdayIdx || _infoSelection == birthdayIdx)
+        RefreshBirthdayInfoLine();
     if (oldSelection == timeIdx || _infoSelection == timeIdx)
         RefreshClockInfoLine();
 
@@ -1278,10 +1303,8 @@ void SettingsInfoBottomSheetView::RefreshInfoLineContent(int fieldId)
             setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
             break;
         case IRomBrowserController::kFirmwareBirthdayField:
-            copyBirthDateFromFirmware(text16, sizeof(text16) / sizeof(text16[0]));
-            buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Birthday", text16);
-            setInfoLineText(_infoLineTexts[fieldId], kInfoLineChars + 1, line16);
-            break;
+            RefreshBirthdayInfoLine();
+            return;
         case IRomBrowserController::kFirmwareMessageField:
             copyUserMessageFromFirmware(text16, sizeof(text16) / sizeof(text16[0]));
             buildInfoLine(line16, sizeof(line16) / sizeof(line16[0]), u"Message", text16);
@@ -1315,6 +1338,125 @@ void SettingsInfoBottomSheetView::RefreshInfoLineContent(int fieldId)
     }
 
     RefreshInfoLabelForLineIndex(fieldId);
+}
+
+void SettingsInfoBottomSheetView::RefreshBirthdayInfoLine()
+{
+    const int birthdayIdx = GetBirthdayFieldIndex();
+    if (birthdayIdx < 0 || birthdayIdx >= _infoLineCount)
+        return;
+
+    if (!_birthdayEditing)
+    {
+        int day = (int)PersonalData->birthDay;
+        int month = (int)PersonalData->birthMonth;
+        if (month < 1 || month > 12)
+            month = 1;
+        const int maxDay = getDaysInMonth(month, 2000);
+        if (day < 1 || day > maxDay)
+            day = 1;
+        _birthdayDisplayState.day = day;
+        _birthdayDisplayState.month = month;
+    }
+
+    const BirthdayState& activeBirthdayState = _birthdayEditing ? _birthdayEditState : _birthdayDisplayState;
+    int highlightedPart = -1;
+    int focusedPart = -1;
+
+    if (IsBirthdayLineSelected())
+    {
+        if (_birthdayEditing)
+            highlightedPart = (int)_birthdayEditPart;
+        else
+            focusedPart = (int)_birthdayFocusPart;
+    }
+
+    char valueText[24];
+    char line8[96];
+    formatBirthdayValue(
+        valueText, sizeof(valueText),
+        activeBirthdayState.day, activeBirthdayState.month,
+        highlightedPart, focusedPart);
+    mini_snprintf(line8, sizeof(line8), "Birthday: %s", valueText);
+    setInfoLineText(_infoLineTexts[birthdayIdx], kInfoLineChars + 1, line8);
+    RefreshInfoLabelForLineIndex(birthdayIdx);
+}
+
+void SettingsInfoBottomSheetView::ToggleBirthdayFocusPart(int delta)
+{
+    if (!IsBirthdayLineSelected() || _birthdayEditing || delta == 0)
+        return;
+
+    _birthdayFocusPart = delta < 0 ? BirthdayPart::Day : BirthdayPart::Month;
+    RefreshBirthdayInfoLine();
+}
+
+void SettingsInfoBottomSheetView::BeginBirthdayEdit()
+{
+    if (!IsBirthdayLineSelected() || _birthdayEditing)
+        return;
+
+    RefreshBirthdayInfoLine();
+    _birthdayEditState = _birthdayDisplayState;
+    _birthdayEditPart = _birthdayFocusPart;
+    _birthdayEditing = true;
+    RefreshBirthdayInfoLine();
+}
+
+void SettingsInfoBottomSheetView::CancelBirthdayEdit()
+{
+    if (!_birthdayEditing)
+        return;
+
+    _birthdayEditing = false;
+    RefreshBirthdayInfoLine();
+}
+
+bool SettingsInfoBottomSheetView::MoveBirthdayEditPart(int delta)
+{
+    if (!_birthdayEditing || delta == 0)
+        return false;
+
+    _birthdayEditPart = delta < 0 ? BirthdayPart::Day : BirthdayPart::Month;
+    RefreshBirthdayInfoLine();
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::AdjustBirthdayEditValue(int delta)
+{
+    if (!_birthdayEditing || delta == 0)
+        return false;
+
+    if (_birthdayEditPart == BirthdayPart::Day)
+    {
+        _birthdayEditState.day = wrapValue(
+            _birthdayEditState.day + delta,
+            1,
+            getDaysInMonth(_birthdayEditState.month, 2000));
+    }
+    else
+    {
+        _birthdayEditState.month = wrapValue(_birthdayEditState.month + delta, 1, 12);
+        _birthdayEditState.day = std::min(
+            _birthdayEditState.day,
+            getDaysInMonth(_birthdayEditState.month, 2000));
+    }
+
+    RefreshBirthdayInfoLine();
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::CommitBirthdayEdit()
+{
+    if (!_birthdayEditing)
+        return false;
+
+    PersonalData->birthDay = (u8)_birthdayEditState.day;
+    PersonalData->birthMonth = (u8)_birthdayEditState.month;
+    _birthdayEditing = false;
+    RefreshBirthdayInfoLine();
+    ScheduleDeferredFirmwareWrite();
+    return true;
 }
 
 void SettingsInfoBottomSheetView::RefreshClockInfoLine()
@@ -1903,25 +2045,6 @@ static void copyUserMessageFromFirmware(char16_t* outText, u32 outTextLength)
     outText[outIdx] = 0;
 }
 
-static void copyBirthDateFromFirmware(char16_t* outText, u32 outTextLength)
-{
-    if (!outText || outTextLength == 0)
-        return;
-
-    u8 day = PersonalData->birthDay;
-    u8 month = PersonalData->birthMonth;
-
-    if (day == 0 || day > 31 || month == 0 || month > 12)
-    {
-        StringUtil::Copy(outText, kUnknownText, outTextLength);
-        return;
-    }
-
-    char dateBuf[16];
-    mini_snprintf(dateBuf, sizeof(dateBuf), "%02d/%02d", day, month);
-    copyAsciiToUtf16(outText, outTextLength, dateBuf);
-}
-
 static void buildTouchLine(char16_t* outText, u32 outTextLength, int x, int y)
 {
     char buf[24];
@@ -2287,6 +2410,11 @@ void SettingsInfoBottomSheetView::Draw(GraphicsContext& graphicsContext)
     graphicsContext.ResetClipArea();
 }
 
+int SettingsInfoBottomSheetView::GetBirthdayFieldIndex() const
+{
+    return IRomBrowserController::kFirmwareBirthdayField;
+}
+
 int SettingsInfoBottomSheetView::GetBrightnessFieldIndex() const
 {
     return Environment::IsDsiMode() ? -1 : 7;
@@ -2295,6 +2423,16 @@ int SettingsInfoBottomSheetView::GetBrightnessFieldIndex() const
 int SettingsInfoBottomSheetView::GetTimeFieldIndex() const
 {
     return Environment::IsDsiMode() ? 5 : 8;
+}
+
+bool SettingsInfoBottomSheetView::IsBirthdayLineSelected() const
+{
+    return _infoSelection == GetBirthdayFieldIndex();
+}
+
+bool SettingsInfoBottomSheetView::IsBirthdayEditing() const
+{
+    return _birthdayEditing;
 }
 
 bool SettingsInfoBottomSheetView::IsClockLineSelected() const
@@ -2310,7 +2448,14 @@ bool SettingsInfoBottomSheetView::IsClockEditing() const
 void SettingsInfoBottomSheetView::HandleInfoFieldAction()
 {
     const int sel = _infoSelection;
+    const int birthdayIdx = GetBirthdayFieldIndex();
     const int timeIdx = GetTimeFieldIndex();
+
+    if (sel == birthdayIdx)
+    {
+        BeginBirthdayEdit();
+        return;
+    }
 
     if (sel == timeIdx)
     {
@@ -2321,7 +2466,6 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
     FlushDeferredFirmwareWrite();
 
     if (sel == IRomBrowserController::kFirmwareUserNameField
-        || sel == IRomBrowserController::kFirmwareBirthdayField
         || sel == IRomBrowserController::kFirmwareMessageField
         || sel == IRomBrowserController::kFirmwareThemeField
         || sel == IRomBrowserController::kFirmwareLanguageField)
@@ -2334,7 +2478,9 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
 bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
 {
     const int sel = _infoSelection;
-    if (delta == 0 || sel == GetTimeFieldIndex())
+    if (delta == 0
+        || sel == GetBirthdayFieldIndex()
+        || sel == GetTimeFieldIndex())
         return false;
 
     if (sel == IRomBrowserController::kFirmwareThemeField)
@@ -2413,33 +2559,46 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
     {
         case Page::Information:
         {
+            const bool birthdayEditing = IsBirthdayEditing();
             const bool clockEditing = IsClockEditing();
+            const bool inlineEditing = birthdayEditing || clockEditing;
+            const bool birthdayLineSelected = IsBirthdayLineSelected();
             const bool clockLineSelected = IsClockLineSelected();
 
             if (inputProvider.Triggered(InputKey::B))
             {
+                if (birthdayEditing)
+                    return CancelBirthdayEdit(), true;
                 if (clockEditing)
                     return CancelClockFieldEdit(), true;
                 return FlushDeferredFirmwareWrite(), _romBrowserController->HideDisplayInfo(), true;
             }
-            if (!clockEditing && inputProvider.Triggered(InputKey::R))
+            if (!inlineEditing && inputProvider.Triggered(InputKey::R))
                 return SetPage(Page::DebugLogs), true;
             if (inputProvider.Triggered(InputKey::DpadUp))
             {
+                if (birthdayEditing)
+                    return AdjustBirthdayEditValue(1), true;
                 if (clockEditing)
                     return AdjustClockEditValue(1), true;
                 return SetInfoSelection(_infoSelection - 1), true;
             }
             if (inputProvider.Triggered(InputKey::DpadDown))
             {
+                if (birthdayEditing)
+                    return AdjustBirthdayEditValue(-1), true;
                 if (clockEditing)
                     return AdjustClockEditValue(-1), true;
                 return SetInfoSelection(_infoSelection + 1), true;
             }
             if (inputProvider.Triggered(InputKey::DpadLeft))
             {
+                if (birthdayEditing && birthdayLineSelected)
+                    return MoveBirthdayEditPart(-1), true;
                 if (clockEditing && clockLineSelected)
                     return MoveClockEditPart(-1), true;
+                if (birthdayLineSelected)
+                    return ToggleBirthdayFocusPart(-1), true;
                 if (clockLineSelected)
                     return ToggleClockFocusField(-1), true;
                 if (CycleInfoFieldValue(-1))
@@ -2447,8 +2606,12 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             }
             if (inputProvider.Triggered(InputKey::DpadRight))
             {
+                if (birthdayEditing && birthdayLineSelected)
+                    return MoveBirthdayEditPart(1), true;
                 if (clockEditing && clockLineSelected)
                     return MoveClockEditPart(1), true;
+                if (birthdayLineSelected)
+                    return ToggleBirthdayFocusPart(1), true;
                 if (clockLineSelected)
                     return ToggleClockFocusField(1), true;
                 if (CycleInfoFieldValue(1))
@@ -2456,6 +2619,12 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             }
             if (inputProvider.Triggered(InputKey::A))
             {
+                if (birthdayLineSelected)
+                {
+                    if (birthdayEditing)
+                        return CommitBirthdayEdit(), true;
+                    return BeginBirthdayEdit(), true;
+                }
                 if (clockLineSelected)
                 {
                     if (clockEditing)

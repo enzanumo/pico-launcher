@@ -41,7 +41,6 @@ public:
     int GetInputLength() const { return _inputLen; }
     void SetMaxInputLength(int maxLen) { _maxInputLen = (maxLen > 0 && maxLen <= kMaxInput) ? maxLen : kMaxInput; }
     void SetInitialText(const char16_t* text);
-    void SetNumericOnly(bool numericOnly);
 
     using ValidateFunc = bool(*)(const char16_t* text, int len, void* userData);
     void SetValidateFunc(ValidateFunc func, void* userData = nullptr)
@@ -151,7 +150,6 @@ private:
     int _maxInputLen = kMaxInput;
     ValidateFunc _validateFunc = nullptr;
     void* _validateUserData = nullptr;
-    bool _numericOnly = false;
 
     static constexpr int kRepeatDelay = 18;
     static constexpr int kRepeatRate  = 3;
@@ -186,7 +184,6 @@ private:
     const char16_t* GetRowChars(int row) const;
     char16_t GetDisplayChar(int row, int col) const;
     bool IsSpecialKey(int row, int col) const;
-    bool IsKeyDisabled(int row, int col) const;
     bool IsRepeatableKey(int row, int col) const;
     bool ShouldRepeat(int holdFrames) const;
     bool ShouldRepeatKey(int row, int col, int holdFrames) const;

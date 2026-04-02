@@ -137,40 +137,6 @@ const char16_t* KeyboardBottomSheetView::GetRowChars(int row) const
     }
 }
 
-void KeyboardBottomSheetView::SetNumericOnly(bool numericOnly)
-{
-    _numericOnly = numericOnly;
-    if (_numericOnly)
-    {
-        _symbolMode = true;
-        RenderAllRows();
-    }
-}
-
-bool KeyboardBottomSheetView::IsKeyDisabled(int row, int col) const
-{
-    if (!_numericOnly)
-        return false;
-
-    // Row 0 (digits 0-9): all enabled
-    if (row == 0)
-        return false;
-
-    // Row 1: all disabled
-    if (row == 1)
-        return true;
-
-    // Row 2: only backspace (col 8) enabled
-    if (row == 2)
-        return col != 8;
-
-    // Row 3: toggle (col 0) and space (col 1) disabled, OK (col 2) enabled
-    if (row == 3)
-        return col != 2;
-
-    return true;
-}
-
 char16_t KeyboardBottomSheetView::GetDisplayChar(int row, int col) const
 {
     if (row <= 2)
@@ -401,9 +367,6 @@ void KeyboardBottomSheetView::RenderRowText(int row)
 
         for (int i = 0; i < count; i++)
         {
-            if (IsKeyDisabled(row, i))
-                continue;
-
             int oamX = sx + i * kKeyStrideX;
             int areaY = kKeyBorderY + GetKeyPressOffsetY(row, i);
 
@@ -422,13 +385,10 @@ void KeyboardBottomSheetView::RenderRowText(int row)
     }
     else
     {
-        if (!IsKeyDisabled(3, 0))
-        {
-            const char16_t* toggleLabel = _symbolMode ? u"ABC" : u"123";
-            renderCharCentered(_font, toggleLabel, rt.buf.get(), kTileW, kTileH,
-                kRow3ToggleX + kKeyBorderX, kKeyVisW,
-                kKeyBorderY + GetKeyPressOffsetY(3, 0), kKeyVisH);
-        }
+        const char16_t* toggleLabel = _symbolMode ? u"ABC" : u"123";
+        renderCharCentered(_font, toggleLabel, rt.buf.get(), kTileW, kTileH,
+            kRow3ToggleX + kKeyBorderX, kKeyVisW,
+            kKeyBorderY + GetKeyPressOffsetY(3, 0), kKeyVisH);
 
         renderCharCentered(_font, u"OK", rt.buf.get(), kTileW, kTileH,
             kRow3EnterX + kKeyBorderX, kKeyVisW,
@@ -540,8 +500,6 @@ void KeyboardBottomSheetView::Backspace()
 
 void KeyboardBottomSheetView::ToggleSymbolMode()
 {
-    if (_numericOnly)
-        return;
     _symbolMode = !_symbolMode;
     if (!_symbolMode)
         ReevaluateAlphaMode();
@@ -609,9 +567,6 @@ void KeyboardBottomSheetView::ReevaluateAlphaMode()
 
 void KeyboardBottomSheetView::ActivateKey(int row, int col)
 {
-    if (IsKeyDisabled(row, col))
-        return;
-
     if (row == 3)
     {
         if (col == 0)
@@ -811,16 +766,9 @@ void KeyboardBottomSheetView::Draw(GraphicsContext& gc)
         _colorScheme->primary,
         28, 100);
     pressPal[15] = ColorConverter::ToGBGR565(pressedColor);
-    u16 disabledPal[16] = {};
-    disabledPal[15] = ColorConverter::ToGBGR565(
-        RgbMixer::Lerp(_colorScheme->surfaceContainerHighest,
-            _colorScheme->surfaceBright, 50, 100));
 
     auto pickPal = [&](int r, int c, int ry) -> u32
     {
-        if (IsKeyDisabled(r, c))
-            return gc.GetPaletteManager().AllocRow(
-                DirectPalette(disabledPal), ry, ry + kKeyOamH);
         bool focused = (r == _focusRow && c == _focusCol);
         bool pressed = (r == _pressedRow && c == _pressedCol)
                     || (r == _heldRow && c == _heldCol);
@@ -944,7 +892,7 @@ bool KeyboardBottomSheetView::HandleInput(
         return true;
     }
 
-    if (ip.Triggered(InputKey::Select) && !_numericOnly)
+    if (ip.Triggered(InputKey::Select))
     {
         _heldRow = 3;
         _heldCol = 0;
@@ -960,7 +908,7 @@ bool KeyboardBottomSheetView::HandleInput(
         return true;
     }
 
-    if (ip.Triggered(InputKey::Y) && !_numericOnly)
+    if (ip.Triggered(InputKey::Y))
     {
         _heldRow = 2;
         _heldCol = 0;
@@ -969,7 +917,7 @@ bool KeyboardBottomSheetView::HandleInput(
         return true;
     }
 
-    if (ip.Current(InputKey::Y) && !_numericOnly)
+    if (ip.Current(InputKey::Y))
     {
         _heldRow = 2;
         _heldCol = 0;
@@ -1105,51 +1053,6 @@ bool KeyboardBottomSheetView::HandleInput(
         }
     }
 
-    if (moved && _numericOnly && IsKeyDisabled(_focusRow, _focusCol))
-    {
-        bool found = false;
-        int count = kRowKeyCounts[_focusRow];
-        for (int d = 1; d < count && !found; d++)
-        {
-            int left = (_focusCol - d + count) % count;
-            if (!IsKeyDisabled(_focusRow, left)) { _focusCol = left; found = true; break; }
-            int right = (_focusCol + d) % count;
-            if (!IsKeyDisabled(_focusRow, right)) { _focusCol = right; found = true; break; }
-        }
-        if (!found)
-        {
-            int cx = GetKeyScreenCenterX(_focusRow, _focusCol);
-            bool goingDown = ip.Triggered(InputKey::DpadDown);
-            int step = goingDown ? 1 : -1;
-            bool recovered = false;
-            for (int r = _focusRow + step; r >= 0 && r < kKeyRowCount; r += step)
-            {
-                int col = FindNearestCol(r, cx);
-                if (!IsKeyDisabled(r, col))
-                {
-                    _focusRow = r;
-                    _focusCol = col;
-                    recovered = true;
-                    break;
-                }
-                int rc = kRowKeyCounts[r];
-                for (int d = 1; d < rc; d++)
-                {
-                    int left2 = (col - d + rc) % rc;
-                    if (!IsKeyDisabled(r, left2)) { _focusRow = r; _focusCol = left2; recovered = true; break; }
-                    int right2 = (col + d) % rc;
-                    if (!IsKeyDisabled(r, right2)) { _focusRow = r; _focusCol = right2; recovered = true; break; }
-                }
-                if (recovered) break;
-            }
-            if (!recovered)
-            {
-                _focusRow = 0;
-                _focusCol = 0;
-            }
-        }
-    }
-
     return moved;
 }
 
@@ -1173,8 +1076,6 @@ bool KeyboardBottomSheetView::HandleTouch(
     int r, c;
     bool hit = HitTest(event.position.x,
                        event.position.y - _position.y, r, c);
-    if (hit && IsKeyDisabled(r, c))
-        hit = false;
 
     if (event.type == TouchEventType::Down || event.type == TouchEventType::Move)
     {

@@ -14,61 +14,10 @@ bool WriteFirmwareUserSettings()
     return firmware_writeUserSettings(PersonalData);
 }
 
-int parseBirthdayNumber(const char16_t* text, int len)
-{
-    if (len <= 0 || len > 2)
-        return -1;
-
-    int val = 0;
-    for (int i = 0; i < len; i++)
-    {
-        const char16_t ch = text[i];
-        if (ch < u'0' || ch > u'9')
-            return -1;
-        val = val * 10 + (ch - u'0');
-    }
-    return val;
-}
-
-bool validateBirthdayDay(const char16_t* text, int len, void*)
-{
-    const int v = parseBirthdayNumber(text, len);
-    return v >= 1 && v <= 31;
-}
-
 bool validateUserName(const char16_t*, int len, void*)
 {
     return len > 0;
 }
-
-int maxDaysInMonth(int month)
-{
-    switch (month)
-    {
-        case 2: return 29;
-        case 4:
-        case 6:
-        case 9:
-        case 11: return 30;
-        default: return 31;
-    }
-}
-
-struct BirthdayMonthValidateCtx
-{
-    u8 day;
-};
-
-bool validateBirthdayMonth(const char16_t* text, int len, void* userData)
-{
-    auto* ctx = static_cast<BirthdayMonthValidateCtx*>(userData);
-    const int v = parseBirthdayNumber(text, len);
-    if (v < 1 || v > 12)
-        return false;
-    return ctx->day <= maxDaysInMonth(v);
-}
-
-BirthdayMonthValidateCtx sBirthdayMonthCtx;
 
 }
 
@@ -105,27 +54,6 @@ void App::PollFirmwareUserSettingsEditRequest()
             kbd->SetMaxInputLength(10);
             kbd->SetInitialText(initial);
             kbd->SetValidateFunc(validateUserName);
-            _dialogPresenter.ShowDialogOverlay(std::move(kbd));
-            break;
-        }
-        case IRomBrowserController::kFirmwareBirthdayField:
-        {
-            char dayStr[4];
-            dayStr[0] = '0' + PersonalData->birthDay / 10;
-            dayStr[1] = '0' + PersonalData->birthDay % 10;
-            dayStr[2] = 0;
-
-            char16_t initial16[4];
-            for (int i = 0; i < 3; i++)
-                initial16[i] = (char16_t)dayStr[i];
-
-            auto kbd = std::make_unique<KeyboardBottomSheetView>(
-                &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
-                u"Enter day (1-31)");
-            kbd->SetMaxInputLength(2);
-            kbd->SetInitialText(initial16);
-            kbd->SetValidateFunc(validateBirthdayDay);
-            kbd->SetNumericOnly(true);
             _dialogPresenter.ShowDialogOverlay(std::move(kbd));
             break;
         }
@@ -193,42 +121,8 @@ void App::PollFirmwareUserSettingsEditResult()
             return;
 
         if (kbd->IsSubmitted())
-        {
-            if (!(editState.requestedField == IRomBrowserController::kFirmwareBirthdayField
-                && editState.birthdayPhase == 0))
-            {
-                ApplyFirmwareUserSettingsEditResult(
-                    editState.requestedField, kbd->GetInputText(), kbd->GetInputLength());
-            }
-        }
-
-        if (kbd->IsSubmitted()
-            && editState.requestedField == IRomBrowserController::kFirmwareBirthdayField
-            && editState.birthdayPhase == 0)
-        {
-            editState.pendingBirthdayDay =
-                (u8)parseBirthdayNumber(kbd->GetInputText(), kbd->GetInputLength());
-            editState.birthdayPhase = 1;
-
-            char monthStr[4];
-            monthStr[0] = '0' + PersonalData->birthMonth / 10;
-            monthStr[1] = '0' + PersonalData->birthMonth % 10;
-            monthStr[2] = 0;
-            char16_t initial16[4];
-            for (int i = 0; i < 3; i++)
-                initial16[i] = (char16_t)monthStr[i];
-
-            sBirthdayMonthCtx.day = editState.pendingBirthdayDay;
-            auto kbd2 = std::make_unique<KeyboardBottomSheetView>(
-                &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(),
-                u"Enter month (1-12)");
-            kbd2->SetMaxInputLength(2);
-            kbd2->SetInitialText(initial16);
-            kbd2->SetValidateFunc(validateBirthdayMonth, &sBirthdayMonthCtx);
-            kbd2->SetNumericOnly(true);
-            _dialogPresenter.ReplaceDialog(std::move(kbd2));
-            return;
-        }
+            ApplyFirmwareUserSettingsEditResult(
+                editState.requestedField, kbd->GetInputText(), kbd->GetInputLength());
 
         editState = FirmwareUserSettingsEditState();
         _dialogPresenter.CloseDialog();
@@ -297,18 +191,6 @@ void App::ApplyFirmwareUserSettingsEditResult(int fieldId, const char16_t* text,
                 PersonalData->name[i] = (s16)text[i];
             PersonalData->nameLen = (u8)len;
             shouldWrite = true;
-            break;
-        }
-        case IRomBrowserController::kFirmwareBirthdayField:
-        {
-            const int month = parseBirthdayNumber(text, len);
-            if (month >= 1 && month <= 12 && _firmwareUserSettingsEditState.pendingBirthdayDay >= 1
-                && _firmwareUserSettingsEditState.pendingBirthdayDay <= maxDaysInMonth(month))
-            {
-                PersonalData->birthDay = _firmwareUserSettingsEditState.pendingBirthdayDay;
-                PersonalData->birthMonth = (u8)month;
-                shouldWrite = true;
-            }
             break;
         }
         case IRomBrowserController::kFirmwareMessageField:

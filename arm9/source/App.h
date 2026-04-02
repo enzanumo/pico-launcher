@@ -196,8 +196,6 @@ private:
     struct FirmwareUserSettingsEditState
     {
         int requestedField = IRomBrowserController::kNoFirmwareEditRequest;
-        int birthdayPhase = 0; // 0=day, 1=month
-        u8 pendingBirthdayDay = 0;
     };
 
     FirmwareUserSettingsEditState _firmwareUserSettingsEditState;
