@@ -209,6 +209,114 @@ static u8 bcdToDecimal(u8 bcd)
     return (u8)(((bcd >> 4) * 10) + (bcd & 0x0F));
 }
 
+static u8 decimalToBcd(int decimal)
+{
+    return (u8)((decimal / 10 << 4) | (decimal % 10));
+}
+
+static int positiveMod(int value, int modulus)
+{
+    const int result = value % modulus;
+    return result < 0 ? result + modulus : result;
+}
+
+static int wrapValue(int value, int minValue, int maxValue)
+{
+    const int span = maxValue - minValue + 1;
+    if (span <= 0)
+        return minValue;
+
+    while (value < minValue)
+        value += span;
+    while (value > maxValue)
+        value -= span;
+    return value;
+}
+
+static bool isLeapYear(int year)
+{
+    return (year % 4) == 0;
+}
+
+static int getDaysInMonth(int month, int year)
+{
+    switch (month)
+    {
+        case 2: return isLeapYear(year) ? 29 : 28;
+        case 4:
+        case 6:
+        case 9:
+        case 11:
+            return 30;
+        default:
+            return 31;
+    }
+}
+
+static int dayCountFromEpoch(int year, int month, int day)
+{
+    int totalDays = 0;
+    for (int currentYear = 2000; currentYear < year; currentYear++)
+        totalDays += isLeapYear(currentYear) ? 366 : 365;
+    for (int currentMonth = 1; currentMonth < month; currentMonth++)
+        totalDays += getDaysInMonth(currentMonth, year);
+    return totalDays + day - 1;
+}
+
+static void formatDateValue(
+    char* outText, u32 outTextLength, int day, int month, int year, int highlightedPart, bool highlightWhole)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    switch (highlightedPart)
+    {
+        case 0:
+            mini_snprintf(outText, outTextLength, "{%02d}/%02d/%04d", day, month, year);
+            return;
+        case 1:
+            mini_snprintf(outText, outTextLength, "%02d/{%02d}/%04d", day, month, year);
+            return;
+        case 2:
+            mini_snprintf(outText, outTextLength, "%02d/%02d/{%04d}", day, month, year);
+            return;
+        default:
+            break;
+    }
+
+    if (highlightWhole)
+        mini_snprintf(outText, outTextLength, "[%02d/%02d/%04d]", day, month, year);
+    else
+        mini_snprintf(outText, outTextLength, "%02d/%02d/%04d", day, month, year);
+}
+
+static void formatTimeValue(
+    char* outText, u32 outTextLength, int hour, int minute, int second, int highlightedPart, bool highlightWhole)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    switch (highlightedPart)
+    {
+        case 0:
+            mini_snprintf(outText, outTextLength, "{%02d}:%02d:%02d", hour, minute, second);
+            return;
+        case 1:
+            mini_snprintf(outText, outTextLength, "%02d:{%02d}:%02d", hour, minute, second);
+            return;
+        case 2:
+            mini_snprintf(outText, outTextLength, "%02d:%02d:{%02d}", hour, minute, second);
+            return;
+        default:
+            break;
+    }
+
+    if (highlightWhole)
+        mini_snprintf(outText, outTextLength, "[%02d:%02d:%02d]", hour, minute, second);
+    else
+        mini_snprintf(outText, outTextLength, "%02d:%02d:%02d", hour, minute, second);
+}
+
 static void copyAsciiToUtf16(char16_t* outText, u32 outTextLength, const char* text)
 {
     if (!outText || outTextLength == 0)
@@ -1112,6 +1220,7 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
     const int oldSelection = _infoSelection;
     const int oldScroll = _infoScroll;
     const bool oldShowStartUpHint = ShouldShowStartUpHint();
+    const int timeIdx = GetTimeFieldIndex();
 
     if (index < 0)
         index = 0;
@@ -1123,6 +1232,9 @@ void SettingsInfoBottomSheetView::SetInfoSelection(int index)
         _infoScroll = _infoSelection;
     else if (_infoSelection >= _infoScroll + kVisibleInfoLines)
         _infoScroll = _infoSelection - kVisibleInfoLines + 1;
+
+    if (oldSelection == timeIdx || _infoSelection == timeIdx)
+        RefreshClockInfoLine();
 
     if (oldScroll != _infoScroll)
     {
@@ -1214,18 +1326,198 @@ void SettingsInfoBottomSheetView::RefreshClockInfoLine()
     if (timeIdx < 0 || timeIdx >= _infoLineCount)
         return;
 
+    if (!IsClockEditing())
+    {
+        rtc_datetime_t dateTime = {};
+        rtc_readDateTime(&dateTime);
+
+        _clockDisplayState.day = std::clamp((int)bcdToDecimal(dateTime.date.monthDay), 1, 31);
+        _clockDisplayState.month = std::clamp((int)bcdToDecimal(dateTime.date.month), 1, 12);
+        _clockDisplayState.year = std::clamp(2000 + (int)bcdToDecimal(dateTime.date.year), 2000, 2099);
+        _clockDisplayState.day = std::min(
+            _clockDisplayState.day,
+            getDaysInMonth(_clockDisplayState.month, _clockDisplayState.year));
+        _clockDisplayState.hour = std::clamp((int)bcdToDecimal(dateTime.time.hour), 0, 23);
+        _clockDisplayState.minute = std::clamp((int)bcdToDecimal(dateTime.time.minute), 0, 59);
+        _clockDisplayState.second = std::clamp((int)bcdToDecimal(dateTime.time.second), 0, 59);
+        _clockDisplayState.weekDay = positiveMod((int)dateTime.date.weekDay, 7);
+    }
+
+    const ClockState& activeClockState = IsClockEditing() ? _clockEditState : _clockDisplayState;
+
+    int highlightedDatePart = -1;
+    int highlightedTimePart = -1;
+    bool highlightDate = false;
+    bool highlightTime = false;
+
+    if (IsClockLineSelected())
+    {
+        if (IsClockEditing())
+        {
+            if (_clockEditMode == ClockEditMode::Date)
+                highlightedDatePart = (int)_clockDatePart;
+            else if (_clockEditMode == ClockEditMode::Time)
+                highlightedTimePart = (int)_clockTimePart;
+        }
+        else
+        {
+            highlightDate = _clockFocusField == ClockFocusField::Date;
+            highlightTime = _clockFocusField == ClockFocusField::Time;
+        }
+    }
+
+    char dateText[24];
+    char timeText[24];
     char line8[96];
-    rtc_datetime_t dateTime = {};
-    rtc_readDateTime(&dateTime);
-    mini_snprintf(line8, sizeof(line8), "%02u/%02u/%04u     %02u:%02u:%02u",
-        bcdToDecimal(dateTime.date.monthDay),
-        bcdToDecimal(dateTime.date.month),
-        2000 + bcdToDecimal(dateTime.date.year),
-        bcdToDecimal(dateTime.time.hour),
-        bcdToDecimal(dateTime.time.minute),
-        bcdToDecimal(dateTime.time.second));
+    formatDateValue(
+        dateText, sizeof(dateText),
+        activeClockState.day, activeClockState.month, activeClockState.year,
+        highlightedDatePart, highlightDate);
+    formatTimeValue(
+        timeText, sizeof(timeText),
+        activeClockState.hour, activeClockState.minute, activeClockState.second,
+        highlightedTimePart, highlightTime);
+    mini_snprintf(line8, sizeof(line8), "Date: %s  Time: %s", dateText, timeText);
     setInfoLineText(_infoLineTexts[timeIdx], kInfoLineChars + 1, line8);
     RefreshInfoLabelForLineIndex(timeIdx);
+}
+
+void SettingsInfoBottomSheetView::ToggleClockFocusField(int delta)
+{
+    if (!IsClockLineSelected() || IsClockEditing() || delta == 0)
+        return;
+
+    _clockFocusField = delta < 0 ? ClockFocusField::Date : ClockFocusField::Time;
+    RefreshClockInfoLine();
+}
+
+void SettingsInfoBottomSheetView::BeginClockFieldEdit()
+{
+    if (!IsClockLineSelected() || IsClockEditing())
+        return;
+
+    RefreshClockInfoLine();
+    _clockEditInitialState = _clockDisplayState;
+    _clockEditState = _clockDisplayState;
+    _clockEditMode = _clockFocusField == ClockFocusField::Date
+        ? ClockEditMode::Date
+        : ClockEditMode::Time;
+    _clockDatePart = ClockDatePart::Day;
+    _clockTimePart = ClockTimePart::Hour;
+    RefreshClockInfoLine();
+}
+
+void SettingsInfoBottomSheetView::CancelClockFieldEdit()
+{
+    if (!IsClockEditing())
+        return;
+
+    _clockEditMode = ClockEditMode::None;
+    RefreshClockInfoLine();
+}
+
+bool SettingsInfoBottomSheetView::MoveClockEditPart(int delta)
+{
+    if (!IsClockEditing() || delta == 0)
+        return false;
+
+    if (_clockEditMode == ClockEditMode::Date)
+        _clockDatePart = (ClockDatePart)wrapValue((int)_clockDatePart + delta, 0, 2);
+    else if (_clockEditMode == ClockEditMode::Time)
+        _clockTimePart = (ClockTimePart)wrapValue((int)_clockTimePart + delta, 0, 2);
+    else
+        return false;
+
+    RefreshClockInfoLine();
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::AdjustClockEditValue(int delta)
+{
+    if (!IsClockEditing() || delta == 0)
+        return false;
+
+    if (_clockEditMode == ClockEditMode::Date)
+    {
+        if (_clockDatePart == ClockDatePart::Day)
+        {
+            _clockEditState.day = wrapValue(
+                _clockEditState.day + delta,
+                1,
+                getDaysInMonth(_clockEditState.month, _clockEditState.year));
+        }
+        else if (_clockDatePart == ClockDatePart::Month)
+        {
+            _clockEditState.month = wrapValue(_clockEditState.month + delta, 1, 12);
+            _clockEditState.day = std::min(
+                _clockEditState.day,
+                getDaysInMonth(_clockEditState.month, _clockEditState.year));
+        }
+        else
+        {
+            _clockEditState.year = wrapValue(_clockEditState.year + delta, 2000, 2099);
+            _clockEditState.day = std::min(
+                _clockEditState.day,
+                getDaysInMonth(_clockEditState.month, _clockEditState.year));
+        }
+    }
+    else if (_clockEditMode == ClockEditMode::Time)
+    {
+        if (_clockTimePart == ClockTimePart::Hour)
+            _clockEditState.hour = wrapValue(_clockEditState.hour + delta, 0, 23);
+        else if (_clockTimePart == ClockTimePart::Minute)
+            _clockEditState.minute = wrapValue(_clockEditState.minute + delta, 0, 59);
+        else
+            _clockEditState.second = wrapValue(_clockEditState.second + delta, 0, 59);
+    }
+    else
+    {
+        return false;
+    }
+
+    RefreshClockInfoLine();
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::CommitClockFieldEdit()
+{
+    if (!IsClockEditing())
+        return false;
+
+    bool writeSucceeded = false;
+    if (_clockEditMode == ClockEditMode::Date)
+    {
+        const int initialDayCount = dayCountFromEpoch(
+            _clockEditInitialState.year, _clockEditInitialState.month, _clockEditInitialState.day);
+        const int editedDayCount = dayCountFromEpoch(
+            _clockEditState.year, _clockEditState.month, _clockEditState.day);
+
+        rtc_date_t date = {};
+        date.year = decimalToBcd(_clockEditState.year - 2000);
+        date.month = decimalToBcd(_clockEditState.month);
+        date.monthDay = decimalToBcd(_clockEditState.day);
+        date.weekDay = (u8)positiveMod(
+            _clockEditInitialState.weekDay + (editedDayCount - initialDayCount),
+            7);
+        writeSucceeded = rtc_writeDate(&date);
+    }
+    else if (_clockEditMode == ClockEditMode::Time)
+    {
+        rtc_time_t time = {};
+        time.hour = decimalToBcd(_clockEditState.hour);
+        time.amPm = RTC_AM;
+        time.minute = decimalToBcd(_clockEditState.minute);
+        time.second = decimalToBcd(_clockEditState.second);
+        writeSucceeded = rtc_writeTime(&time);
+    }
+
+    if (!writeSucceeded)
+        return false;
+
+    _clockEditMode = ClockEditMode::None;
+    _clockRefreshFramesRemaining = 0;
+    RefreshClockInfoLine();
+    return true;
 }
 
 void SettingsInfoBottomSheetView::PollFirmwareFieldChanges()
@@ -2005,13 +2297,26 @@ int SettingsInfoBottomSheetView::GetTimeFieldIndex() const
     return Environment::IsDsiMode() ? 5 : 8;
 }
 
+bool SettingsInfoBottomSheetView::IsClockLineSelected() const
+{
+    return _infoSelection == GetTimeFieldIndex();
+}
+
+bool SettingsInfoBottomSheetView::IsClockEditing() const
+{
+    return _clockEditMode != ClockEditMode::None;
+}
+
 void SettingsInfoBottomSheetView::HandleInfoFieldAction()
 {
     const int sel = _infoSelection;
     const int timeIdx = GetTimeFieldIndex();
 
     if (sel == timeIdx)
+    {
+        BeginClockFieldEdit();
         return;
+    }
 
     FlushDeferredFirmwareWrite();
 
@@ -2107,20 +2412,56 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
     switch (_page)
     {
         case Page::Information:
+        {
+            const bool clockEditing = IsClockEditing();
+            const bool clockLineSelected = IsClockLineSelected();
+
             if (inputProvider.Triggered(InputKey::B))
+            {
+                if (clockEditing)
+                    return CancelClockFieldEdit(), true;
                 return FlushDeferredFirmwareWrite(), _romBrowserController->HideDisplayInfo(), true;
-            if (inputProvider.Triggered(InputKey::R))
+            }
+            if (!clockEditing && inputProvider.Triggered(InputKey::R))
                 return SetPage(Page::DebugLogs), true;
             if (inputProvider.Triggered(InputKey::DpadUp))
+            {
+                if (clockEditing)
+                    return AdjustClockEditValue(1), true;
                 return SetInfoSelection(_infoSelection - 1), true;
+            }
             if (inputProvider.Triggered(InputKey::DpadDown))
+            {
+                if (clockEditing)
+                    return AdjustClockEditValue(-1), true;
                 return SetInfoSelection(_infoSelection + 1), true;
-            if (inputProvider.Triggered(InputKey::DpadLeft) && CycleInfoFieldValue(-1))
-                return true;
-            if (inputProvider.Triggered(InputKey::DpadRight) && CycleInfoFieldValue(1))
-                return true;
+            }
+            if (inputProvider.Triggered(InputKey::DpadLeft))
+            {
+                if (clockEditing && clockLineSelected)
+                    return MoveClockEditPart(-1), true;
+                if (clockLineSelected)
+                    return ToggleClockFocusField(-1), true;
+                if (CycleInfoFieldValue(-1))
+                    return true;
+            }
+            if (inputProvider.Triggered(InputKey::DpadRight))
+            {
+                if (clockEditing && clockLineSelected)
+                    return MoveClockEditPart(1), true;
+                if (clockLineSelected)
+                    return ToggleClockFocusField(1), true;
+                if (CycleInfoFieldValue(1))
+                    return true;
+            }
             if (inputProvider.Triggered(InputKey::A))
             {
+                if (clockLineSelected)
+                {
+                    if (clockEditing)
+                        return CommitClockFieldEdit(), true;
+                    return BeginClockFieldEdit(), true;
+                }
                 if (_infoSelection != IRomBrowserController::kFirmwareThemeField
                     && _infoSelection != IRomBrowserController::kFirmwareLanguageField
                     && CycleInfoFieldValue(1))
@@ -2128,6 +2469,7 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
                 return HandleInfoFieldAction(), true;
             }
             return false;
+        }
 
         case Page::DebugLogs:
         {

@@ -140,13 +140,59 @@ private:
         LogViewer
     };
 
+    enum class ClockFocusField
+    {
+        Date,
+        Time
+    };
+
+    enum class ClockEditMode
+    {
+        None,
+        Date,
+        Time
+    };
+
+    enum class ClockDatePart
+    {
+        Day,
+        Month,
+        Year
+    };
+
+    enum class ClockTimePart
+    {
+        Hour,
+        Minute,
+        Second
+    };
+
+    struct ClockState
+    {
+        int day = 1;
+        int month = 1;
+        int year = 2000;
+        int hour = 0;
+        int minute = 0;
+        int second = 0;
+        int weekDay = 0;
+    };
+
     int GetBrightnessFieldIndex() const;
     int GetTimeFieldIndex() const;
+    bool IsClockLineSelected() const;
+    bool IsClockEditing() const;
     void HandleInfoFieldAction();
     bool CycleInfoFieldValue(int delta);
     void CycleBrightness(int delta);
     void RefreshInfoLineContent(int fieldId);
     void RefreshClockInfoLine();
+    void ToggleClockFocusField(int delta);
+    void BeginClockFieldEdit();
+    void CancelClockFieldEdit();
+    bool MoveClockEditPart(int delta);
+    bool AdjustClockEditValue(int delta);
+    bool CommitClockFieldEdit();
     void RefreshVisibleInfoLabel(int visibleIndex);
     void RefreshInfoLabelForLineIndex(int lineIndex);
     void RebuildInfoPageContent();
@@ -238,4 +284,11 @@ private:
     u8 _snapshotBirthDay = 0;
     u8 _snapshotBirthMonth = 0;
     u8 _snapshotMessageLen = 0;
+    ClockFocusField _clockFocusField = ClockFocusField::Date;
+    ClockEditMode _clockEditMode = ClockEditMode::None;
+    ClockDatePart _clockDatePart = ClockDatePart::Day;
+    ClockTimePart _clockTimePart = ClockTimePart::Hour;
+    ClockState _clockDisplayState;
+    ClockState _clockEditInitialState;
+    ClockState _clockEditState;
 };
