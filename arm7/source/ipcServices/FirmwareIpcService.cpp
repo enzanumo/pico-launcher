@@ -73,6 +73,10 @@ void FirmwareIpcService::HandleMessage(u32 data)
             WriteUserSettings(cmd);
             break;
 
+        case FW_IPC_CMD_READ_WIFI_PROFILE:
+            ReadWifiProfile(cmd);
+            break;
+
         default:
             SendResponseMessage(0);
             break;
@@ -154,4 +158,24 @@ void FirmwareIpcService::WriteUserSettings(const firmware_ipc_cmd_t* cmd)
         && std::memcmp(PersonalData, nextSettingsArea, FW_IPC_USER_SETTINGS_DATA_SIZE) == 0;
 
     SendResponseMessage(writeSucceeded && settingsMatch ? 1 : 0);
+}
+
+void FirmwareIpcService::ReadWifiProfile(const firmware_ipc_cmd_t* cmd)
+{
+    if (!cmd || !cmd->buffer || cmd->param0 > 2)
+    {
+        SendResponseMessage(0);
+        return;
+    }
+
+    const u32 userSettingsBase = getUserSettingsBaseAddress();
+    const u32 profileAddress = userSettingsBase - 0x400 + cmd->param0 * FW_IPC_WIFI_PROFILE_SIZE;
+
+    if (!readFirmwareBuffer(profileAddress, cmd->buffer, FW_IPC_WIFI_PROFILE_SIZE))
+    {
+        SendResponseMessage(0);
+        return;
+    }
+
+    SendResponseMessage(1);
 }

@@ -132,12 +132,16 @@ private:
     static constexpr int kInfoLineChars = 47;
     static constexpr int kStartUpHintLines = 3;
 
+    static constexpr int kWifiProfileCount = 3;
+
     enum class Page
     {
         Information,
         DebugLogs,
         LogFiles,
-        LogViewer
+        LogViewer,
+        WifiList,
+        WifiDetail
     };
 
     enum class ClockFocusField
@@ -224,6 +228,19 @@ private:
     void FlushDeferredFirmwareWrite();
     void PollFirmwareFieldChanges();
 
+    struct WifiProfileInfo
+    {
+        char ssid[33];
+        bool configured;
+        u8 connectionStatus;
+        u8 wepMode;
+        u8 ipAddress[4];
+        u8 gateway[4];
+        u8 primaryDns[4];
+        u8 secondaryDns[4];
+        u8 subnetPrefix;
+    };
+
     struct LogFileEntry
     {
         String<char, 31> fileName;
@@ -247,6 +264,15 @@ private:
     void SetLogViewerScroll(int scroll);
     void RefreshStartUpHintText();
     bool ShouldShowStartUpHint() const;
+
+    int GetWifiFieldIndex() const;
+    void LoadWifiProfiles();
+    void EnterWifiList();
+    void EnterWifiDetail(int profileIndex);
+    void BuildWifiDetailLines(int profileIndex);
+    void RefreshWifiListLabels();
+    void SetWifiListSelection(int index);
+    void SetWifiDetailSelection(int index);
 
     IRomBrowserController* _romBrowserController;
     const MaterialColorScheme* _materialColorScheme;
@@ -288,8 +314,6 @@ private:
     bool _logViewerTruncated = false;
     int _debugMenuSelection = 0;
 
-    int  _touchX = 0;
-    int  _touchY = 0;
     int  _displayedTouchX = -1;
     int  _displayedTouchY = -1;
 
@@ -318,4 +342,10 @@ private:
     ClockState _clockDisplayState;
     ClockState _clockEditInitialState;
     ClockState _clockEditState;
+
+    std::array<WifiProfileInfo, kWifiProfileCount> _wifiProfiles;
+    int _wifiListSelection = 0;
+    int _wifiDetailSelection = 0;
+    int _wifiDetailScroll = 0;
+    int _wifiDetailProfileIndex = 0;
 };

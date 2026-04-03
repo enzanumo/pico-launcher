@@ -20,6 +20,8 @@
 #include "logger/DebugLogFile.h"
 #include "picoLoaderBootstrap.h"
 #include "rtcIpc.h"
+#include "firmwareIpcClient.h"
+#include "firmwareIpc.h"
 #include "services/Localization/Localization.h"
 #include "themes/FontType.h"
 #include "themes/IFontRepository.h"
@@ -45,6 +47,7 @@
 #define DEBUG_OPTION_LABEL_Y     46
 #define LOG_FILES_SUMMARY_LABEL_Y 30
 #define LOG_FILES_LINE1_LABEL_Y   50
+#define WIFI_LIST_LINE1_LABEL_Y   42
 #define VIEWER_FILE_LABEL_X      16
 #define VIEWER_FILE_LABEL_Y      28
 #define VIEWER_META_LABEL_X      16
@@ -1121,10 +1124,12 @@ void SettingsInfoBottomSheetView::RefreshVisibleInfoLabel(int visibleIndex)
     if (visibleIndex < 0 || visibleIndex >= kVisibleInfoLines)
         return;
 
-    const int lineIndex = _infoScroll + visibleIndex;
+    const int scroll = (_page == Page::WifiDetail) ? _wifiDetailScroll : _infoScroll;
+    const int selection = (_page == Page::WifiDetail) ? _wifiDetailSelection : _infoSelection;
+    const int lineIndex = scroll + visibleIndex;
     if (lineIndex < _infoLineCount)
     {
-        _infoLineTexts[lineIndex][0] = (lineIndex == _infoSelection) ? '>' : ' ';
+        _infoLineTexts[lineIndex][0] = (lineIndex == selection) ? '>' : ' ';
         _infoLineLabels[visibleIndex].SetText(_infoLineTexts[lineIndex]);
     }
     else
@@ -1136,9 +1141,11 @@ void SettingsInfoBottomSheetView::RefreshInfoLabelForLineIndex(int lineIndex)
     if (lineIndex < 0 || lineIndex >= _infoLineCount)
         return;
 
-    _infoLineTexts[lineIndex][0] = (lineIndex == _infoSelection) ? '>' : ' ';
-    if (lineIndex >= _infoScroll && lineIndex < _infoScroll + kVisibleInfoLines)
-        RefreshVisibleInfoLabel(lineIndex - _infoScroll);
+    const int scroll = (_page == Page::WifiDetail) ? _wifiDetailScroll : _infoScroll;
+    const int selection = (_page == Page::WifiDetail) ? _wifiDetailSelection : _infoSelection;
+    _infoLineTexts[lineIndex][0] = (lineIndex == selection) ? '>' : ' ';
+    if (lineIndex >= scroll && lineIndex < scroll + kVisibleInfoLines)
+        RefreshVisibleInfoLabel(lineIndex - scroll);
 }
 
 void SettingsInfoBottomSheetView::BuildInfoLines()
@@ -1190,6 +1197,8 @@ void SettingsInfoBottomSheetView::BuildInfoLines()
     }
 
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "");
+
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, "Wifi Connections >");
 
     RefreshStartUpHintText();
     RefreshBirthdayInfoLine();
@@ -1662,6 +1671,257 @@ bool SettingsInfoBottomSheetView::CommitClockFieldEdit()
     return true;
 }
 
+static void formatIpAddress(char* outText, u32 outTextLength, const u8* ip)
+{
+    mini_snprintf(outText, outTextLength, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+}
+
+static int getFirmwareWifiSsidLength(const u8* rawProfile)
+{
+    if (!rawProfile)
+        return 0;
+
+    int length = 0;
+    while (length < 32)
+    {
+        const u8 ch = rawProfile[0x40 + length];
+        if (ch == 0 || ch == 0xFF)
+            break;
+        length++;
+    }
+
+    return length;
+}
+
+static bool isIpEmpty(const u8* ip)
+{
+    return ip[0] == 0 && ip[1] == 0 && ip[2] == 0 && ip[3] == 0;
+}
+
+static void prefixToSubnetMask(u8 prefix, u8* outMask)
+{
+    if (!outMask)
+        return;
+
+    if (prefix > 32)
+        prefix = 32;
+
+    for (int i = 0; i < 4; i++)
+    {
+        const int bits = prefix >= 8 ? 8 : prefix;
+        if (bits >= 8)
+            outMask[i] = 0xFF;
+        else if (bits > 0)
+            outMask[i] = (u8)(0xFF << (8 - bits));
+        else
+            outMask[i] = 0x00;
+
+        prefix = prefix >= 8 ? prefix - 8 : 0;
+    }
+}
+
+void SettingsInfoBottomSheetView::LoadWifiProfiles()
+{
+    alignas(32) u8 rawProfile[FW_IPC_WIFI_PROFILE_SIZE];
+
+    for (int i = 0; i < kWifiProfileCount; i++)
+    {
+        auto& profile = _wifiProfiles[i];
+        std::memset(&profile, 0, sizeof(profile));
+
+        if (!firmware_readWifiProfile(i, rawProfile, sizeof(rawProfile)))
+            continue;
+
+        profile.connectionStatus = rawProfile[0xE7];
+        profile.configured = profile.connectionStatus != 0xFF;
+
+        const int ssidLength = getFirmwareWifiSsidLength(rawProfile);
+        if (ssidLength > 0)
+        {
+            std::memcpy(profile.ssid, &rawProfile[0x40], (size_t)ssidLength);
+            profile.ssid[ssidLength] = '\0';
+        }
+
+        profile.wepMode = rawProfile[0xE6];
+        std::memcpy(profile.ipAddress, &rawProfile[0xC0], 4);
+        std::memcpy(profile.gateway, &rawProfile[0xC4], 4);
+        std::memcpy(profile.primaryDns, &rawProfile[0xC8], 4);
+        std::memcpy(profile.secondaryDns, &rawProfile[0xCC], 4);
+        profile.subnetPrefix = rawProfile[0xD0];
+    }
+
+}
+
+void SettingsInfoBottomSheetView::EnterWifiList()
+{
+    LoadWifiProfiles();
+    _wifiListSelection = 0;
+    SetPage(Page::WifiList);
+}
+
+void SettingsInfoBottomSheetView::RefreshWifiListLabels()
+{
+    for (int i = 0; i < kVisibleLogEntries; i++)
+    {
+        if (i < kWifiProfileCount)
+        {
+            char line[48];
+            const auto& profile = _wifiProfiles[i];
+            if (profile.configured)
+            {
+                mini_snprintf(line, sizeof(line), "%c %d: %s",
+                    i == _wifiListSelection ? '>' : ' ',
+                    i + 1, profile.ssid);
+            }
+            else
+            {
+                mini_snprintf(line, sizeof(line), "%c %d:",
+                    i == _wifiListSelection ? '>' : ' ',
+                    i + 1);
+            }
+            _logListEntryLabels[i].SetText(line);
+        }
+        else
+        {
+            _logListEntryLabels[i].SetText("");
+        }
+    }
+}
+
+void SettingsInfoBottomSheetView::SetWifiListSelection(int index)
+{
+    if (index < 0) index = 0;
+    if (index >= kWifiProfileCount) index = kWifiProfileCount - 1;
+    _wifiListSelection = index;
+    RefreshWifiListLabels();
+    _styleDirty = true;
+}
+
+void SettingsInfoBottomSheetView::EnterWifiDetail(int profileIndex)
+{
+    if (profileIndex < 0 || profileIndex >= kWifiProfileCount)
+        return;
+
+    _wifiDetailProfileIndex = profileIndex;
+    _wifiDetailSelection = 0;
+    _wifiDetailScroll = 0;
+    BuildWifiDetailLines(profileIndex);
+    SetPage(Page::WifiDetail);
+}
+
+void SettingsInfoBottomSheetView::BuildWifiDetailLines(int profileIndex)
+{
+    memset(_infoLineTexts, 0, sizeof(_infoLineTexts));
+    _infoLineCount = 0;
+
+    const auto& profile = _wifiProfiles[profileIndex];
+    const bool isAutomaticIp = profile.configured && isIpEmpty(profile.ipAddress);
+    const bool isAutomaticDns = profile.configured
+        && isIpEmpty(profile.primaryDns)
+        && isIpEmpty(profile.secondaryDns);
+
+    char line[96];
+
+    if (profile.configured)
+        mini_snprintf(line, sizeof(line), "SSID: %s", profile.ssid);
+    else
+        mini_snprintf(line, sizeof(line), "SSID: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    {
+        const char* wepKeyText = "";
+        if (profile.configured)
+            wepKeyText = (profile.connectionStatus == 0 || profile.wepMode == 0) ? "None" : "Set";
+        mini_snprintf(line, sizeof(line), "WEP Key: %s", wepKeyText);
+        setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+    }
+
+    mini_snprintf(line, sizeof(line), "Auto-obtain IP Address: %s",
+        !profile.configured ? "" : isAutomaticIp ? "Yes" : "No");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    if (profile.configured && !isAutomaticIp && !isIpEmpty(profile.ipAddress))
+    {
+        char ipStr[20];
+        formatIpAddress(ipStr, sizeof(ipStr), profile.ipAddress);
+        mini_snprintf(line, sizeof(line), "  IP Address: %s", ipStr);
+    }
+    else
+        mini_snprintf(line, sizeof(line), "  IP Address: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    if (profile.configured && !isAutomaticIp && !isIpEmpty(profile.gateway))
+    {
+        char ipStr[20];
+        formatIpAddress(ipStr, sizeof(ipStr), profile.gateway);
+        mini_snprintf(line, sizeof(line), "  Gateway: %s", ipStr);
+    }
+    else
+        mini_snprintf(line, sizeof(line), "  Gateway: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    if (profile.configured && !isAutomaticIp
+        && profile.subnetPrefix > 0 && profile.subnetPrefix <= 32)
+    {
+        u8 subnetMask[4];
+        char maskText[20];
+        prefixToSubnetMask(profile.subnetPrefix, subnetMask);
+        formatIpAddress(maskText, sizeof(maskText), subnetMask);
+        mini_snprintf(line, sizeof(line), "  Subnet Mask: %s (/%d)",
+            maskText, profile.subnetPrefix);
+    }
+    else
+        mini_snprintf(line, sizeof(line), "  Subnet Mask: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    mini_snprintf(line, sizeof(line), "Auto-obtain DNS: %s",
+        !profile.configured ? "" : isAutomaticDns ? "Yes" : "No");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    if (profile.configured && !isAutomaticDns && !isIpEmpty(profile.primaryDns))
+    {
+        char ipStr[20];
+        formatIpAddress(ipStr, sizeof(ipStr), profile.primaryDns);
+        mini_snprintf(line, sizeof(line), "  Primary DNS: %s", ipStr);
+    }
+    else
+        mini_snprintf(line, sizeof(line), "  Primary DNS: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    if (profile.configured && !isAutomaticDns && !isIpEmpty(profile.secondaryDns))
+    {
+        char ipStr[20];
+        formatIpAddress(ipStr, sizeof(ipStr), profile.secondaryDns);
+        mini_snprintf(line, sizeof(line), "  Secondary DNS: %s", ipStr);
+    }
+    else
+        mini_snprintf(line, sizeof(line), "  Secondary DNS: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+}
+
+void SettingsInfoBottomSheetView::SetWifiDetailSelection(int index)
+{
+    if (_infoLineCount <= 0)
+    {
+        _wifiDetailSelection = 0;
+        _wifiDetailScroll = 0;
+        return;
+    }
+
+    if (index < 0) index = 0;
+    if (index >= _infoLineCount) index = _infoLineCount - 1;
+
+    _wifiDetailSelection = index;
+
+    if (_wifiDetailSelection < _wifiDetailScroll)
+        _wifiDetailScroll = _wifiDetailSelection;
+    else if (_wifiDetailSelection >= _wifiDetailScroll + kVisibleInfoLines)
+        _wifiDetailScroll = _wifiDetailSelection - kVisibleInfoLines + 1;
+
+    RefreshInfoLabels();
+    _styleDirty = true;
+}
+
 void SettingsInfoBottomSheetView::PollFirmwareFieldChanges()
 {
     if (PersonalData->nameLen != _snapshotNameLen)
@@ -1749,12 +2009,25 @@ void SettingsInfoBottomSheetView::RefreshVisualStyles()
 
     for (int i = 0; i < kVisibleInfoLines; i++)
     {
-        const int lineIndex = _infoScroll + i;
         _infoLineLabels[i].SetBackgroundColor(bgColor);
-        _infoLineLabels[i].SetForegroundColor(
-            (_page == Page::Information && lineIndex == _infoSelection && lineIndex < _infoLineCount)
-                ? accentColor
-                : fgColor);
+        if (_page == Page::Information)
+        {
+            const int lineIndex = _infoScroll + i;
+            _infoLineLabels[i].SetForegroundColor(
+                (lineIndex == _infoSelection && lineIndex < _infoLineCount)
+                    ? accentColor : fgColor);
+        }
+        else if (_page == Page::WifiDetail)
+        {
+            const int lineIndex = _wifiDetailScroll + i;
+            _infoLineLabels[i].SetForegroundColor(
+                (lineIndex == _wifiDetailSelection && lineIndex < _infoLineCount)
+                    ? accentColor : fgColor);
+        }
+        else
+        {
+            _infoLineLabels[i].SetForegroundColor(fgColor);
+        }
     }
 
     _modeLabel.SetBackgroundColor(bgColor);
@@ -1793,12 +2066,24 @@ void SettingsInfoBottomSheetView::RefreshVisualStyles()
 
     for (int i = 0; i < kVisibleLogEntries; i++)
     {
-        const int entryIndex = _logFileScroll + i;
         _logListEntryLabels[i].SetBackgroundColor(bgColor);
-        _logListEntryLabels[i].SetForegroundColor(
-            (_page == Page::LogFiles && entryIndex == _selectedLogFile && entryIndex < _logFileCount)
-                ? accentColor
-                : fgVariant);
+        if (_page == Page::LogFiles)
+        {
+            const int entryIndex = _logFileScroll + i;
+            _logListEntryLabels[i].SetForegroundColor(
+                (entryIndex == _selectedLogFile && entryIndex < _logFileCount)
+                    ? accentColor : fgVariant);
+        }
+        else if (_page == Page::WifiList)
+        {
+            _logListEntryLabels[i].SetForegroundColor(
+                (i == _wifiListSelection && i < kWifiProfileCount)
+                    ? accentColor : fgVariant);
+        }
+        else
+        {
+            _logListEntryLabels[i].SetForegroundColor(fgVariant);
+        }
     }
 
     for (auto& label : _logViewerLineLabels)
@@ -1894,6 +2179,35 @@ void SettingsInfoBottomSheetView::RefreshLayout()
                 hideLabel(_pageMetaLabel);
             hideLabels(_logListEntryLabels);
             hideLabels(_logViewerLineLabels);
+        }
+        else if (_page == Page::WifiDetail)
+        {
+            hideLabel(_titleLabel);
+            _pageTitleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
+            hideLabel(_pageSummaryLabel);
+            hideLabel(_pageStatusLabel);
+            hideLabel(_pageValueLabel);
+            hideLabel(_pageDetailLabel1);
+            hideLabel(_pageMetaLabel);
+            hideLabels(_logListEntryLabels);
+            hideLabels(_logViewerLineLabels);
+
+            for (int i = 0; i < kVisibleInfoLines; i++)
+                _infoLineLabels[i].SetPosition(INFO_LEFT_LABEL_X, _position.y + INFO_FIRST_LABEL_Y + i * INFO_LINE_SPACING);
+        }
+        else if (_page == Page::WifiList)
+        {
+            hideLabel(_titleLabel);
+            _pageTitleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
+            hideLabel(_pageSummaryLabel);
+            hideLabel(_pageStatusLabel);
+            hideLabel(_pageValueLabel);
+            hideLabel(_pageDetailLabel1);
+            hideLabel(_pageMetaLabel);
+            hideLabels(_logViewerLineLabels);
+
+            for (int i = 0; i < kVisibleLogEntries; i++)
+                _logListEntryLabels[i].SetPosition(PAGE_LEFT_LABEL_X, _position.y + WIFI_LIST_LINE1_LABEL_Y + i * PAGE_LINE_SPACING);
         }
         else
         {
@@ -2331,6 +2645,12 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
             case Page::LogViewer:
                 RefreshLogViewerLabels();
                 break;
+            case Page::WifiList:
+                RefreshWifiListLabels();
+                break;
+            case Page::WifiDetail:
+                RefreshInfoLabels();
+                break;
         }
         return;
     }
@@ -2350,6 +2670,20 @@ void SettingsInfoBottomSheetView::SetPage(Page page)
         case Page::LogViewer:
             RefreshLogViewerLabels();
             break;
+        case Page::WifiList:
+        {
+            _pageTitleLabel.SetText("Wifi");
+            RefreshWifiListLabels();
+            break;
+        }
+        case Page::WifiDetail:
+        {
+            char title[32];
+            mini_snprintf(title, sizeof(title), "Wifi Connection %d", _wifiDetailProfileIndex + 1);
+            _pageTitleLabel.SetText(title);
+            RefreshInfoLabels();
+            break;
+        }
     }
 
     _styleDirty = true;
@@ -2425,6 +2759,11 @@ int SettingsInfoBottomSheetView::GetTimeFieldIndex() const
     return Environment::IsDsiMode() ? 5 : 8;
 }
 
+int SettingsInfoBottomSheetView::GetWifiFieldIndex() const
+{
+    return Environment::IsDsiMode() ? 6 : 9;
+}
+
 bool SettingsInfoBottomSheetView::IsBirthdayLineSelected() const
 {
     return _infoSelection == GetBirthdayFieldIndex();
@@ -2463,6 +2802,12 @@ void SettingsInfoBottomSheetView::HandleInfoFieldAction()
         return;
     }
 
+    if (sel == GetWifiFieldIndex())
+    {
+        EnterWifiList();
+        return;
+    }
+
     FlushDeferredFirmwareWrite();
 
     if (sel == IRomBrowserController::kFirmwareUserNameField
@@ -2480,7 +2825,8 @@ bool SettingsInfoBottomSheetView::CycleInfoFieldValue(int delta)
     const int sel = _infoSelection;
     if (delta == 0
         || sel == GetBirthdayFieldIndex()
-        || sel == GetTimeFieldIndex())
+        || sel == GetTimeFieldIndex()
+        || sel == GetWifiFieldIndex())
         return false;
 
     if (sel == IRomBrowserController::kFirmwareThemeField)
@@ -2738,6 +3084,27 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             if (inputProvider.Triggered(InputKey::DpadRight))
                 return SetLogViewerScroll(_logViewerScroll + kVisibleLogViewerLines), true;
             return false;
+
+        case Page::WifiList:
+            if (inputProvider.Triggered(InputKey::B))
+                return SetPage(Page::Information), true;
+            if (inputProvider.Triggered(InputKey::DpadUp))
+                return SetWifiListSelection(_wifiListSelection - 1), true;
+            if (inputProvider.Triggered(InputKey::DpadDown))
+                return SetWifiListSelection(_wifiListSelection + 1), true;
+            if (inputProvider.Triggered(InputKey::A))
+                return EnterWifiDetail(_wifiListSelection), true;
+            return false;
+
+        case Page::WifiDetail:
+            if (inputProvider.Triggered(InputKey::B))
+                return SetPage(Page::WifiList), true;
+            if (inputProvider.Triggered(InputKey::DpadUp))
+                return SetWifiDetailSelection(_wifiDetailSelection - 1), true;
+            if (inputProvider.Triggered(InputKey::DpadDown))
+                return SetWifiDetailSelection(_wifiDetailSelection + 1), true;
+            return false;
+
         default:
             return false;
     }
@@ -2749,11 +3116,7 @@ bool SettingsInfoBottomSheetView::HandleTouch(const TouchEvent& event, FocusMana
     if (_page != Page::DebugLogs)
         return false;
     if (event.type == TouchEventType::Down || event.type == TouchEventType::Move)
-    {
-        _touchX = event.position.x;
-        _touchY = event.position.y;
-        UpdateTouchLabelText(_touchX, _touchY);
-    }
+        UpdateTouchLabelText(event.position.x, event.position.y);
     return false;
 }
 
