@@ -16,6 +16,7 @@ rtos_mutex_t sMutex;
 rtos_event_t sEvent;
 bool sInitialized = false;
 bool sCommandSucceeded = false;
+u32 sWifiProfilesRevision = 1;
 
 alignas(32) firmware_ipc_cmd_t sIpcCommand;
 alignas(32) u8 sUserSettingsBuffer[FW_IPC_USER_SETTINGS_SIZE];
@@ -102,4 +103,43 @@ bool firmware_readWifiProfile(u32 profileIndex, void* outBuffer, u32 outBufferSi
     rtos_unlockMutex(&sMutex);
 
     return succeeded;
+}
+
+bool firmware_writeWifiProfile(u32 profileIndex, const void* buffer, u32 bufferSize)
+{
+    if (!buffer || profileIndex > 2 || bufferSize < FW_IPC_WIFI_PROFILE_SIZE)
+        return false;
+
+    if (!sInitialized)
+        firmware_init();
+
+    bool succeeded = false;
+    rtos_lockMutex(&sMutex);
+    {
+        std::memcpy(sUserSettingsBuffer, buffer, FW_IPC_WIFI_PROFILE_SIZE);
+
+        sIpcCommand.cmd = FW_IPC_CMD_WRITE_WIFI_PROFILE;
+        sIpcCommand.buffer = sUserSettingsBuffer;
+        sIpcCommand.param0 = profileIndex;
+
+        sCommandSucceeded = false;
+        rtos_clearEvent(&sEvent);
+        DC_FlushRange(sUserSettingsBuffer, sizeof(sUserSettingsBuffer));
+        DC_FlushRange(&sIpcCommand, sizeof(sIpcCommand));
+        ipc_sendFifoMessage(IPC_CHANNEL_FIRMWARE, (u32)&sIpcCommand >> 2);
+        rtos_waitEvent(&sEvent, false, true);
+
+        succeeded = sCommandSucceeded;
+    }
+    rtos_unlockMutex(&sMutex);
+
+    if (succeeded)
+        sWifiProfilesRevision++;
+
+    return succeeded;
+}
+
+u32 firmware_getWifiProfilesRevision(void)
+{
+    return sWifiProfilesRevision;
 }

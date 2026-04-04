@@ -9,6 +9,7 @@ class FirmwareIpcService : public ThreadIpcService
 
     void WriteUserSettings(const firmware_ipc_cmd_t* cmd);
     void ReadWifiProfile(const firmware_ipc_cmd_t* cmd);
+    void WriteWifiProfile(const firmware_ipc_cmd_t* cmd);
 
 public:
     FirmwareIpcService()

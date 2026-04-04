@@ -194,6 +194,23 @@ private:
         int month = 1;
     };
 
+    enum class WifiValueEditMode
+    {
+        None,
+        IpAddress,
+        Gateway,
+        SubnetMask,
+        PrimaryDns,
+        SecondaryDns
+    };
+
+    struct WifiValueEditState
+    {
+        u8 octets[4] = {};
+        u8 digits[12] = {};
+        u8 subnetPrefix = 24;
+    };
+
     int GetBirthdayFieldIndex() const;
     int GetBrightnessFieldIndex() const;
     int GetTimeFieldIndex() const;
@@ -231,6 +248,7 @@ private:
     struct WifiProfileInfo
     {
         char ssid[33];
+        char wepKey[33];
         bool configured;
         u8 connectionStatus;
         u8 wepMode;
@@ -239,6 +257,17 @@ private:
         u8 primaryDns[4];
         u8 secondaryDns[4];
         u8 subnetPrefix;
+    };
+
+    struct WifiManualSettingsBackup
+    {
+        bool hasIpSettings = false;
+        u8 ipAddress[4] = {};
+        u8 gateway[4] = {};
+        u8 subnetPrefix = 0;
+        bool hasDnsSettings = false;
+        u8 primaryDns[4] = {};
+        u8 secondaryDns[4] = {};
     };
 
     struct LogFileEntry
@@ -273,6 +302,24 @@ private:
     void RefreshWifiListLabels();
     void SetWifiListSelection(int index);
     void SetWifiDetailSelection(int index);
+    bool IsWifiValueEditing() const;
+    bool IsWifiProfileConfigured(int profileIndex) const;
+    bool IsWifiAutomaticIp(int profileIndex) const;
+    bool IsWifiAutomaticDns(int profileIndex) const;
+    bool IsWifiDetailLineSelectable(int lineIndex) const;
+    int FindWifiDetailSelectableLine(int index, int direction) const;
+    void ToggleWifiDetailFocusPart(int delta);
+    void BeginWifiDetailValueEdit();
+    void CancelWifiDetailValueEdit();
+    bool MoveWifiDetailEditPart(int delta);
+    bool AdjustWifiDetailEditValue(int delta);
+    bool CommitWifiDetailValueEdit();
+    bool CycleWifiDetailFieldValue(int delta);
+    bool ToggleWifiDetailAutoIp();
+    bool ToggleWifiDetailAutoDns();
+    bool EraseWifiDetailConnection();
+    void HandleWifiDetailFieldAction();
+    void RefreshWifiProfilesIfChanged();
 
     IRomBrowserController* _romBrowserController;
     const MaterialColorScheme* _materialColorScheme;
@@ -344,8 +391,14 @@ private:
     ClockState _clockEditState;
 
     std::array<WifiProfileInfo, kWifiProfileCount> _wifiProfiles;
+    std::array<WifiManualSettingsBackup, kWifiProfileCount> _wifiManualSettingsBackups;
     int _wifiListSelection = 0;
+    std::array<int, 4> _wifiAddressFocusParts = { 0, 0, 0, 0 };
     int _wifiDetailSelection = 0;
     int _wifiDetailScroll = 0;
     int _wifiDetailProfileIndex = 0;
+    WifiValueEditMode _wifiValueEditMode = WifiValueEditMode::None;
+    int _wifiValueEditPart = 0;
+    WifiValueEditState _wifiValueEditState;
+    u32 _wifiProfilesRevision = 0;
 };

@@ -118,6 +118,16 @@ static constexpr const char* kPickerColorNames[16] =
 };
 
 static constexpr int kPickerGridToLang[6] = { 1, 3, 2, 5, 4, 0 };
+static constexpr int kWifiDetailSsidLineIndex = 0;
+static constexpr int kWifiDetailWepKeyLineIndex = 1;
+static constexpr int kWifiDetailAutoIpLineIndex = 2;
+static constexpr int kWifiDetailIpAddressLineIndex = 3;
+static constexpr int kWifiDetailGatewayLineIndex = 4;
+static constexpr int kWifiDetailSubnetMaskLineIndex = 5;
+static constexpr int kWifiDetailAutoDnsLineIndex = 6;
+static constexpr int kWifiDetailPrimaryDnsLineIndex = 7;
+static constexpr int kWifiDetailSecondaryDnsLineIndex = 8;
+static constexpr int kWifiDetailEraseLineIndex = 9;
 static constexpr const char* kPickerLangNames[6] =
 {
     "English", "Deutsch",
@@ -343,6 +353,192 @@ static void formatTimeValue(
         mini_snprintf(outText, outTextLength, "[%02d:%02d:%02d]", hour, minute, second);
     else
         mini_snprintf(outText, outTextLength, "%02d:%02d:%02d", hour, minute, second);
+}
+
+static void appendTextChar(char* outText, u32 outTextLength, u32& outIndex, char ch)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    if (outIndex + 1 < outTextLength)
+        outText[outIndex++] = ch;
+}
+
+static int getIpOctetDigitValue(u8 value, int digitIndex)
+{
+    switch (digitIndex)
+    {
+        case 0: return value / 100;
+        case 1: return (value / 10) % 10;
+        default: return value % 10;
+    }
+}
+
+static void setIpDigitsFromAddress(u8* outDigits, const u8* ip)
+{
+    if (!outDigits || !ip)
+        return;
+
+    for (int octet = 0; octet < 4; octet++)
+    {
+        outDigits[octet * 3 + 0] = (u8)getIpOctetDigitValue(ip[octet], 0);
+        outDigits[octet * 3 + 1] = (u8)getIpOctetDigitValue(ip[octet], 1);
+        outDigits[octet * 3 + 2] = (u8)getIpOctetDigitValue(ip[octet], 2);
+    }
+}
+
+static int getIpOctetValueFromDigits(const u8* digits, int octetIndex)
+{
+    if (!digits || octetIndex < 0 || octetIndex >= 4)
+        return 0;
+
+    const int base = octetIndex * 3;
+    return digits[base] * 100 + digits[base + 1] * 10 + digits[base + 2];
+}
+
+static void copyClampedIpDigitsToAddress(u8* outAddress, const u8* digits)
+{
+    if (!outAddress || !digits)
+        return;
+
+    for (int octet = 0; octet < 4; octet++)
+    {
+        const int value = std::min(getIpOctetValueFromDigits(digits, octet), 255);
+        outAddress[octet] = (u8)value;
+    }
+}
+
+static bool adjustIpDigitValue(u8* digits, int highlightedDigit, int delta)
+{
+    if (!digits || highlightedDigit < 0 || highlightedDigit >= 12 || delta == 0)
+        return false;
+
+    digits[highlightedDigit] = (u8)wrapValue((int)digits[highlightedDigit] + delta, 0, 9);
+    return true;
+}
+
+static void formatEditableIpValue(
+    char* outText, u32 outTextLength, const u8* ip, const u8* editDigits, int highlightedDigit, int focusedPart)
+{
+    if (!outText || outTextLength == 0 || !ip)
+        return;
+
+    if (editDigits && highlightedDigit >= 0 && highlightedDigit < 12)
+    {
+        u32 outIndex = 0;
+        for (int octet = 0; octet < 4; octet++)
+        {
+            for (int digit = 0; digit < 3; digit++)
+            {
+                const int digitValue = editDigits[octet * 3 + digit];
+                const int digitPosition = octet * 3 + digit;
+                if (digitPosition == highlightedDigit)
+                {
+                    appendTextChar(outText, outTextLength, outIndex, '{');
+                    appendTextChar(outText, outTextLength, outIndex, (char)('0' + digitValue));
+                    appendTextChar(outText, outTextLength, outIndex, '}');
+                }
+                else
+                {
+                    appendTextChar(outText, outTextLength, outIndex, (char)('0' + digitValue));
+                }
+            }
+
+            if (octet < 3)
+                appendTextChar(outText, outTextLength, outIndex, '.');
+        }
+
+        outText[outIndex < outTextLength ? outIndex : outTextLength - 1] = '\0';
+        return;
+    }
+
+    switch (focusedPart)
+    {
+        case 0:
+            mini_snprintf(outText, outTextLength, "[%d].%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+            return;
+        case 1:
+            mini_snprintf(outText, outTextLength, "%d.[%d].%d.%d", ip[0], ip[1], ip[2], ip[3]);
+            return;
+        case 2:
+            mini_snprintf(outText, outTextLength, "%d.%d.[%d].%d", ip[0], ip[1], ip[2], ip[3]);
+            return;
+        case 3:
+            mini_snprintf(outText, outTextLength, "%d.%d.%d.[%d]", ip[0], ip[1], ip[2], ip[3]);
+            return;
+        default:
+            break;
+    }
+
+    mini_snprintf(outText, outTextLength, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+}
+
+static void prefixToSubnetMask(u8 prefix, u8* outMask)
+{
+    if (!outMask)
+        return;
+
+    if (prefix > 32)
+        prefix = 32;
+
+    for (int i = 0; i < 4; i++)
+    {
+        const int bits = prefix >= 8 ? 8 : prefix;
+        if (bits >= 8)
+            outMask[i] = 0xFF;
+        else if (bits > 0)
+            outMask[i] = (u8)(0xFF << (8 - bits));
+        else
+            outMask[i] = 0x00;
+
+        prefix = prefix >= 8 ? prefix - 8 : 0;
+    }
+}
+
+static void formatEditableSubnetMaskValue(
+    char* outText, u32 outTextLength, u8 prefix, bool highlightedWhole, bool focusedWhole)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    u8 subnetMask[4];
+    prefixToSubnetMask(prefix, subnetMask);
+
+    if (highlightedWhole)
+    {
+        mini_snprintf(outText, outTextLength, "{%d.%d.%d.%d (/%d)}",
+            subnetMask[0], subnetMask[1], subnetMask[2], subnetMask[3], prefix);
+    }
+    else if (focusedWhole)
+    {
+        mini_snprintf(outText, outTextLength, "[%d.%d.%d.%d (/%d)]",
+            subnetMask[0], subnetMask[1], subnetMask[2], subnetMask[3], prefix);
+    }
+    else
+    {
+        mini_snprintf(outText, outTextLength, "%d.%d.%d.%d (/%d)",
+            subnetMask[0], subnetMask[1], subnetMask[2], subnetMask[3], prefix);
+    }
+}
+
+static bool isWifiIpLineIndex(int lineIndex)
+{
+    return lineIndex == kWifiDetailIpAddressLineIndex
+        || lineIndex == kWifiDetailGatewayLineIndex
+        || lineIndex == kWifiDetailPrimaryDnsLineIndex
+        || lineIndex == kWifiDetailSecondaryDnsLineIndex;
+}
+
+static int getWifiAddressFocusSlotForLine(int lineIndex)
+{
+    switch (lineIndex)
+    {
+        case kWifiDetailIpAddressLineIndex: return 0;
+        case kWifiDetailGatewayLineIndex: return 1;
+        case kWifiDetailPrimaryDnsLineIndex: return 2;
+        case kWifiDetailSecondaryDnsLineIndex: return 3;
+        default: return -1;
+    }
 }
 
 static void copyAsciiToUtf16(char16_t* outText, u32 outTextLength, const char* text)
@@ -1671,11 +1867,6 @@ bool SettingsInfoBottomSheetView::CommitClockFieldEdit()
     return true;
 }
 
-static void formatIpAddress(char* outText, u32 outTextLength, const u8* ip)
-{
-    mini_snprintf(outText, outTextLength, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-}
-
 static int getFirmwareWifiSsidLength(const u8* rawProfile)
 {
     if (!rawProfile)
@@ -1693,31 +1884,103 @@ static int getFirmwareWifiSsidLength(const u8* rawProfile)
     return length;
 }
 
+static int getFirmwareWifiWepByteCount(u8 wepMode)
+{
+    switch (wepMode)
+    {
+        case 1:
+        case 5:
+            return 5;
+        case 2:
+        case 6:
+            return 13;
+        case 3:
+        case 7:
+            return 16;
+        default:
+            return 0;
+    }
+}
+
+static bool isFirmwareWifiHexWepMode(u8 wepMode)
+{
+    return wepMode >= 1 && wepMode <= 3;
+}
+
+static int findFirmwareWifiWepKeySlot(const u8* rawProfile, int byteCount)
+{
+    if (!rawProfile || byteCount <= 0)
+        return 0;
+
+    for (int slot = 0; slot < 4; slot++)
+    {
+        const u8* key = &rawProfile[0x80 + slot * 16];
+        for (int i = 0; i < byteCount; i++)
+        {
+            if (key[i] != 0 && key[i] != 0xFF)
+                return slot;
+        }
+    }
+
+    return 0;
+}
+
+static void decodeFirmwareWifiWepKey(char* outText, u32 outTextLength, const u8* rawProfile, u8 wepMode)
+{
+    if (!outText || outTextLength == 0)
+        return;
+
+    outText[0] = '\0';
+    if (!rawProfile)
+        return;
+
+    const int byteCount = getFirmwareWifiWepByteCount(wepMode);
+    if (byteCount <= 0)
+        return;
+
+    const int slot = findFirmwareWifiWepKeySlot(rawProfile, byteCount);
+    const u8* key = &rawProfile[0x80 + slot * 16];
+
+    if (isFirmwareWifiHexWepMode(wepMode))
+    {
+        static const char kHexDigits[] = "0123456789ABCDEF";
+        const u32 maxByteCount = (outTextLength - 1) / 2;
+        const int clampedByteCount = std::min<int>(byteCount, (int)maxByteCount);
+        for (int i = 0; i < clampedByteCount; i++)
+        {
+            outText[i * 2 + 0] = kHexDigits[(key[i] >> 4) & 0x0F];
+            outText[i * 2 + 1] = kHexDigits[key[i] & 0x0F];
+        }
+        outText[clampedByteCount * 2] = '\0';
+        return;
+    }
+
+    int outIndex = 0;
+    while (outIndex < byteCount && outIndex < (int)outTextLength - 1)
+    {
+        const u8 ch = key[outIndex];
+        if (ch == 0 || ch == 0xFF)
+            break;
+        outText[outIndex] = (char)ch;
+        outIndex++;
+    }
+    outText[outIndex] = '\0';
+}
+
 static bool isIpEmpty(const u8* ip)
 {
     return ip[0] == 0 && ip[1] == 0 && ip[2] == 0 && ip[3] == 0;
 }
 
-static void prefixToSubnetMask(u8 prefix, u8* outMask)
+static bool isRawWifiAutomaticIp(const u8* rawProfile)
 {
-    if (!outMask)
-        return;
+    return !rawProfile || isIpEmpty(&rawProfile[0xC0]);
+}
 
-    if (prefix > 32)
-        prefix = 32;
-
-    for (int i = 0; i < 4; i++)
-    {
-        const int bits = prefix >= 8 ? 8 : prefix;
-        if (bits >= 8)
-            outMask[i] = 0xFF;
-        else if (bits > 0)
-            outMask[i] = (u8)(0xFF << (8 - bits));
-        else
-            outMask[i] = 0x00;
-
-        prefix = prefix >= 8 ? prefix - 8 : 0;
-    }
+static bool isRawWifiAutomaticDns(const u8* rawProfile)
+{
+    return !rawProfile
+        || (isIpEmpty(&rawProfile[0xC8]) && isIpEmpty(&rawProfile[0xCC]));
 }
 
 void SettingsInfoBottomSheetView::LoadWifiProfiles()
@@ -1743,17 +2006,37 @@ void SettingsInfoBottomSheetView::LoadWifiProfiles()
         }
 
         profile.wepMode = rawProfile[0xE6];
+        decodeFirmwareWifiWepKey(profile.wepKey, sizeof(profile.wepKey), rawProfile, profile.wepMode);
         std::memcpy(profile.ipAddress, &rawProfile[0xC0], 4);
         std::memcpy(profile.gateway, &rawProfile[0xC4], 4);
         std::memcpy(profile.primaryDns, &rawProfile[0xC8], 4);
         std::memcpy(profile.secondaryDns, &rawProfile[0xCC], 4);
         profile.subnetPrefix = rawProfile[0xD0];
+
+        auto& backup = _wifiManualSettingsBackups[i];
+        if (!isIpEmpty(profile.ipAddress)
+            || !isIpEmpty(profile.gateway)
+            || profile.subnetPrefix != 0)
+        {
+            backup.hasIpSettings = true;
+            std::memcpy(backup.ipAddress, profile.ipAddress, sizeof(profile.ipAddress));
+            std::memcpy(backup.gateway, profile.gateway, sizeof(profile.gateway));
+            backup.subnetPrefix = profile.subnetPrefix;
+        }
+        if (!isIpEmpty(profile.primaryDns) || !isIpEmpty(profile.secondaryDns))
+        {
+            backup.hasDnsSettings = true;
+            std::memcpy(backup.primaryDns, profile.primaryDns, sizeof(profile.primaryDns));
+            std::memcpy(backup.secondaryDns, profile.secondaryDns, sizeof(profile.secondaryDns));
+        }
     }
 
+    _wifiProfilesRevision = firmware_getWifiProfilesRevision();
 }
 
 void SettingsInfoBottomSheetView::EnterWifiList()
 {
+    _wifiValueEditMode = WifiValueEditMode::None;
     LoadWifiProfiles();
     _wifiListSelection = 0;
     SetPage(Page::WifiList);
@@ -1802,6 +2085,7 @@ void SettingsInfoBottomSheetView::EnterWifiDetail(int profileIndex)
     if (profileIndex < 0 || profileIndex >= kWifiProfileCount)
         return;
 
+    _wifiValueEditMode = WifiValueEditMode::None;
     _wifiDetailProfileIndex = profileIndex;
     _wifiDetailSelection = 0;
     _wifiDetailScroll = 0;
@@ -1831,7 +2115,7 @@ void SettingsInfoBottomSheetView::BuildWifiDetailLines(int profileIndex)
     {
         const char* wepKeyText = "";
         if (profile.configured)
-            wepKeyText = (profile.connectionStatus == 0 || profile.wepMode == 0) ? "None" : "Set";
+            wepKeyText = profile.wepKey[0] != '\0' ? profile.wepKey : "None";
         mini_snprintf(line, sizeof(line), "WEP Key: %s", wepKeyText);
         setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
     }
@@ -1840,35 +2124,50 @@ void SettingsInfoBottomSheetView::BuildWifiDetailLines(int profileIndex)
         !profile.configured ? "" : isAutomaticIp ? "Yes" : "No");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 
-    if (profile.configured && !isAutomaticIp && !isIpEmpty(profile.ipAddress))
+    if (profile.configured && !isAutomaticIp)
     {
-        char ipStr[20];
-        formatIpAddress(ipStr, sizeof(ipStr), profile.ipAddress);
-        mini_snprintf(line, sizeof(line), "  IP Address: %s", ipStr);
+        char valueText[32];
+        const bool isEditing = _wifiValueEditMode == WifiValueEditMode::IpAddress;
+        const int focusSlot = getWifiAddressFocusSlotForLine(kWifiDetailIpAddressLineIndex);
+        formatEditableIpValue(
+            valueText, sizeof(valueText),
+            isEditing ? _wifiValueEditState.octets : profile.ipAddress,
+            isEditing ? _wifiValueEditState.digits : nullptr,
+            isEditing ? _wifiValueEditPart : -1,
+            (!isEditing && _wifiDetailSelection == kWifiDetailIpAddressLineIndex) ? _wifiAddressFocusParts[focusSlot] : -1);
+        mini_snprintf(line, sizeof(line), "  IP Address: %s", valueText);
     }
     else
         mini_snprintf(line, sizeof(line), "  IP Address: ");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 
-    if (profile.configured && !isAutomaticIp && !isIpEmpty(profile.gateway))
+    if (profile.configured && !isAutomaticIp)
     {
-        char ipStr[20];
-        formatIpAddress(ipStr, sizeof(ipStr), profile.gateway);
-        mini_snprintf(line, sizeof(line), "  Gateway: %s", ipStr);
+        char valueText[32];
+        const bool isEditing = _wifiValueEditMode == WifiValueEditMode::Gateway;
+        const int focusSlot = getWifiAddressFocusSlotForLine(kWifiDetailGatewayLineIndex);
+        formatEditableIpValue(
+            valueText, sizeof(valueText),
+            isEditing ? _wifiValueEditState.octets : profile.gateway,
+            isEditing ? _wifiValueEditState.digits : nullptr,
+            isEditing ? _wifiValueEditPart : -1,
+            (!isEditing && _wifiDetailSelection == kWifiDetailGatewayLineIndex) ? _wifiAddressFocusParts[focusSlot] : -1);
+        mini_snprintf(line, sizeof(line), "  Gateway: %s", valueText);
     }
     else
         mini_snprintf(line, sizeof(line), "  Gateway: ");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 
-    if (profile.configured && !isAutomaticIp
-        && profile.subnetPrefix > 0 && profile.subnetPrefix <= 32)
+    if (profile.configured && !isAutomaticIp)
     {
-        u8 subnetMask[4];
-        char maskText[20];
-        prefixToSubnetMask(profile.subnetPrefix, subnetMask);
-        formatIpAddress(maskText, sizeof(maskText), subnetMask);
-        mini_snprintf(line, sizeof(line), "  Subnet Mask: %s (/%d)",
-            maskText, profile.subnetPrefix);
+        char valueText[40];
+        const bool isEditing = _wifiValueEditMode == WifiValueEditMode::SubnetMask;
+        formatEditableSubnetMaskValue(
+            valueText, sizeof(valueText),
+            isEditing ? _wifiValueEditState.subnetPrefix : profile.subnetPrefix,
+            isEditing,
+            !isEditing && _wifiDetailSelection == kWifiDetailSubnetMaskLineIndex);
+        mini_snprintf(line, sizeof(line), "  Subnet Mask: %s", valueText);
     }
     else
         mini_snprintf(line, sizeof(line), "  Subnet Mask: ");
@@ -1878,24 +2177,41 @@ void SettingsInfoBottomSheetView::BuildWifiDetailLines(int profileIndex)
         !profile.configured ? "" : isAutomaticDns ? "Yes" : "No");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 
-    if (profile.configured && !isAutomaticDns && !isIpEmpty(profile.primaryDns))
+    if (profile.configured && !isAutomaticDns)
     {
-        char ipStr[20];
-        formatIpAddress(ipStr, sizeof(ipStr), profile.primaryDns);
-        mini_snprintf(line, sizeof(line), "  Primary DNS: %s", ipStr);
+        char valueText[32];
+        const bool isEditing = _wifiValueEditMode == WifiValueEditMode::PrimaryDns;
+        const int focusSlot = getWifiAddressFocusSlotForLine(kWifiDetailPrimaryDnsLineIndex);
+        formatEditableIpValue(
+            valueText, sizeof(valueText),
+            isEditing ? _wifiValueEditState.octets : profile.primaryDns,
+            isEditing ? _wifiValueEditState.digits : nullptr,
+            isEditing ? _wifiValueEditPart : -1,
+            (!isEditing && _wifiDetailSelection == kWifiDetailPrimaryDnsLineIndex) ? _wifiAddressFocusParts[focusSlot] : -1);
+        mini_snprintf(line, sizeof(line), "  Primary DNS: %s", valueText);
     }
     else
         mini_snprintf(line, sizeof(line), "  Primary DNS: ");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 
-    if (profile.configured && !isAutomaticDns && !isIpEmpty(profile.secondaryDns))
+    if (profile.configured && !isAutomaticDns)
     {
-        char ipStr[20];
-        formatIpAddress(ipStr, sizeof(ipStr), profile.secondaryDns);
-        mini_snprintf(line, sizeof(line), "  Secondary DNS: %s", ipStr);
+        char valueText[32];
+        const bool isEditing = _wifiValueEditMode == WifiValueEditMode::SecondaryDns;
+        const int focusSlot = getWifiAddressFocusSlotForLine(kWifiDetailSecondaryDnsLineIndex);
+        formatEditableIpValue(
+            valueText, sizeof(valueText),
+            isEditing ? _wifiValueEditState.octets : profile.secondaryDns,
+            isEditing ? _wifiValueEditState.digits : nullptr,
+            isEditing ? _wifiValueEditPart : -1,
+            (!isEditing && _wifiDetailSelection == kWifiDetailSecondaryDnsLineIndex) ? _wifiAddressFocusParts[focusSlot] : -1);
+        mini_snprintf(line, sizeof(line), "  Secondary DNS: %s", valueText);
     }
     else
         mini_snprintf(line, sizeof(line), "  Secondary DNS: ");
+    setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
+
+    mini_snprintf(line, sizeof(line), "Erase Connection");
     setInfoLineText(_infoLineTexts[_infoLineCount++], kInfoLineChars + 1, line);
 }
 
@@ -1908,18 +2224,513 @@ void SettingsInfoBottomSheetView::SetWifiDetailSelection(int index)
         return;
     }
 
+    const int oldSelection = _wifiDetailSelection;
+
     if (index < 0) index = 0;
     if (index >= _infoLineCount) index = _infoLineCount - 1;
 
-    _wifiDetailSelection = index;
+    const int direction = index < oldSelection ? -1 : 1;
+    _wifiDetailSelection = FindWifiDetailSelectableLine(index, direction);
 
     if (_wifiDetailSelection < _wifiDetailScroll)
         _wifiDetailScroll = _wifiDetailSelection;
     else if (_wifiDetailSelection >= _wifiDetailScroll + kVisibleInfoLines)
         _wifiDetailScroll = _wifiDetailSelection - kVisibleInfoLines + 1;
 
+    BuildWifiDetailLines(_wifiDetailProfileIndex);
     RefreshInfoLabels();
     _styleDirty = true;
+}
+
+bool SettingsInfoBottomSheetView::IsWifiValueEditing() const
+{
+    return _wifiValueEditMode != WifiValueEditMode::None;
+}
+
+void SettingsInfoBottomSheetView::ToggleWifiDetailFocusPart(int delta)
+{
+    if (delta == 0 || IsWifiValueEditing())
+        return;
+
+    const int lineIndex = _wifiDetailSelection;
+    if (!IsWifiDetailLineSelectable(lineIndex))
+        return;
+
+    if (isWifiIpLineIndex(lineIndex))
+    {
+        const int focusSlot = getWifiAddressFocusSlotForLine(lineIndex);
+        if (focusSlot < 0)
+            return;
+
+        _wifiAddressFocusParts[focusSlot] = wrapValue(_wifiAddressFocusParts[focusSlot] + delta, 0, 3);
+        BuildWifiDetailLines(_wifiDetailProfileIndex);
+        RefreshInfoLabelForLineIndex(lineIndex);
+        return;
+    }
+
+    if (lineIndex == kWifiDetailSubnetMaskLineIndex)
+    {
+        BuildWifiDetailLines(_wifiDetailProfileIndex);
+        RefreshInfoLabelForLineIndex(lineIndex);
+    }
+}
+
+void SettingsInfoBottomSheetView::BeginWifiDetailValueEdit()
+{
+    if (IsWifiValueEditing() || !IsWifiDetailLineSelectable(_wifiDetailSelection))
+        return;
+
+    const auto& profile = _wifiProfiles[_wifiDetailProfileIndex];
+
+    switch (_wifiDetailSelection)
+    {
+        case kWifiDetailIpAddressLineIndex:
+            std::memcpy(_wifiValueEditState.octets, profile.ipAddress, sizeof(profile.ipAddress));
+            setIpDigitsFromAddress(_wifiValueEditState.digits, profile.ipAddress);
+            _wifiValueEditMode = WifiValueEditMode::IpAddress;
+            _wifiValueEditPart = _wifiAddressFocusParts[getWifiAddressFocusSlotForLine(_wifiDetailSelection)] * 3;
+            break;
+
+        case kWifiDetailGatewayLineIndex:
+            std::memcpy(_wifiValueEditState.octets, profile.gateway, sizeof(profile.gateway));
+            setIpDigitsFromAddress(_wifiValueEditState.digits, profile.gateway);
+            _wifiValueEditMode = WifiValueEditMode::Gateway;
+            _wifiValueEditPart = _wifiAddressFocusParts[getWifiAddressFocusSlotForLine(_wifiDetailSelection)] * 3;
+            break;
+
+        case kWifiDetailSubnetMaskLineIndex:
+            _wifiValueEditState.subnetPrefix = std::min<int>(profile.subnetPrefix, 32);
+            _wifiValueEditMode = WifiValueEditMode::SubnetMask;
+            _wifiValueEditPart = 0;
+            break;
+
+        case kWifiDetailPrimaryDnsLineIndex:
+            std::memcpy(_wifiValueEditState.octets, profile.primaryDns, sizeof(profile.primaryDns));
+            setIpDigitsFromAddress(_wifiValueEditState.digits, profile.primaryDns);
+            _wifiValueEditMode = WifiValueEditMode::PrimaryDns;
+            _wifiValueEditPart = _wifiAddressFocusParts[getWifiAddressFocusSlotForLine(_wifiDetailSelection)] * 3;
+            break;
+
+        case kWifiDetailSecondaryDnsLineIndex:
+            std::memcpy(_wifiValueEditState.octets, profile.secondaryDns, sizeof(profile.secondaryDns));
+            setIpDigitsFromAddress(_wifiValueEditState.digits, profile.secondaryDns);
+            _wifiValueEditMode = WifiValueEditMode::SecondaryDns;
+            _wifiValueEditPart = _wifiAddressFocusParts[getWifiAddressFocusSlotForLine(_wifiDetailSelection)] * 3;
+            break;
+
+        default:
+            return;
+    }
+
+    BuildWifiDetailLines(_wifiDetailProfileIndex);
+    RefreshInfoLabelForLineIndex(_wifiDetailSelection);
+}
+
+void SettingsInfoBottomSheetView::CancelWifiDetailValueEdit()
+{
+    if (!IsWifiValueEditing())
+        return;
+
+    _wifiValueEditMode = WifiValueEditMode::None;
+    BuildWifiDetailLines(_wifiDetailProfileIndex);
+    RefreshInfoLabelForLineIndex(_wifiDetailSelection);
+}
+
+bool SettingsInfoBottomSheetView::MoveWifiDetailEditPart(int delta)
+{
+    if (!IsWifiValueEditing() || delta == 0)
+        return false;
+
+    switch (_wifiValueEditMode)
+    {
+        case WifiValueEditMode::IpAddress:
+        case WifiValueEditMode::Gateway:
+        case WifiValueEditMode::PrimaryDns:
+        case WifiValueEditMode::SecondaryDns:
+            _wifiValueEditPart = wrapValue(_wifiValueEditPart + delta, 0, 11);
+            {
+                const int focusSlot = getWifiAddressFocusSlotForLine(_wifiDetailSelection);
+                if (focusSlot >= 0)
+                    _wifiAddressFocusParts[focusSlot] = _wifiValueEditPart / 3;
+            }
+            BuildWifiDetailLines(_wifiDetailProfileIndex);
+            RefreshInfoLabelForLineIndex(_wifiDetailSelection);
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+bool SettingsInfoBottomSheetView::AdjustWifiDetailEditValue(int delta)
+{
+    if (!IsWifiValueEditing() || delta == 0)
+        return false;
+
+    switch (_wifiValueEditMode)
+    {
+        case WifiValueEditMode::IpAddress:
+        case WifiValueEditMode::Gateway:
+        case WifiValueEditMode::PrimaryDns:
+        case WifiValueEditMode::SecondaryDns:
+            if (!adjustIpDigitValue(_wifiValueEditState.digits, _wifiValueEditPart, delta))
+                return false;
+            BuildWifiDetailLines(_wifiDetailProfileIndex);
+            RefreshInfoLabelForLineIndex(_wifiDetailSelection);
+            return true;
+
+        case WifiValueEditMode::SubnetMask:
+            _wifiValueEditState.subnetPrefix = (u8)wrapValue(
+                (int)_wifiValueEditState.subnetPrefix + delta,
+                0, 32);
+            BuildWifiDetailLines(_wifiDetailProfileIndex);
+            RefreshInfoLabelForLineIndex(_wifiDetailSelection);
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+bool SettingsInfoBottomSheetView::CommitWifiDetailValueEdit()
+{
+    if (!IsWifiValueEditing())
+        return false;
+
+    alignas(32) u8 rawProfile[FW_IPC_WIFI_PROFILE_SIZE];
+    if (!firmware_readWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    switch (_wifiValueEditMode)
+    {
+        case WifiValueEditMode::IpAddress:
+        {
+            u8 editedAddress[4];
+            copyClampedIpDigitsToAddress(editedAddress, _wifiValueEditState.digits);
+            std::memcpy(&rawProfile[0xC0], editedAddress, sizeof(editedAddress));
+            break;
+        }
+
+        case WifiValueEditMode::Gateway:
+        {
+            u8 editedAddress[4];
+            copyClampedIpDigitsToAddress(editedAddress, _wifiValueEditState.digits);
+            std::memcpy(&rawProfile[0xC4], editedAddress, sizeof(editedAddress));
+            break;
+        }
+
+        case WifiValueEditMode::SubnetMask:
+            rawProfile[0xD0] = _wifiValueEditState.subnetPrefix;
+            break;
+
+        case WifiValueEditMode::PrimaryDns:
+        {
+            u8 editedAddress[4];
+            copyClampedIpDigitsToAddress(editedAddress, _wifiValueEditState.digits);
+            std::memcpy(&rawProfile[0xC8], editedAddress, sizeof(editedAddress));
+            break;
+        }
+
+        case WifiValueEditMode::SecondaryDns:
+        {
+            u8 editedAddress[4];
+            copyClampedIpDigitsToAddress(editedAddress, _wifiValueEditState.digits);
+            std::memcpy(&rawProfile[0xCC], editedAddress, sizeof(editedAddress));
+            break;
+        }
+
+        default:
+            return false;
+    }
+
+    if (!firmware_writeWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    _wifiValueEditMode = WifiValueEditMode::None;
+    RefreshWifiProfilesIfChanged();
+    SetWifiDetailSelection(_wifiDetailSelection);
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::IsWifiProfileConfigured(int profileIndex) const
+{
+    return profileIndex >= 0
+        && profileIndex < kWifiProfileCount
+        && _wifiProfiles[profileIndex].configured;
+}
+
+bool SettingsInfoBottomSheetView::IsWifiAutomaticIp(int profileIndex) const
+{
+    if (!IsWifiProfileConfigured(profileIndex))
+        return true;
+
+    return isIpEmpty(_wifiProfiles[profileIndex].ipAddress);
+}
+
+bool SettingsInfoBottomSheetView::IsWifiAutomaticDns(int profileIndex) const
+{
+    if (!IsWifiProfileConfigured(profileIndex))
+        return true;
+
+    const auto& profile = _wifiProfiles[profileIndex];
+    return isIpEmpty(profile.primaryDns) && isIpEmpty(profile.secondaryDns);
+}
+
+bool SettingsInfoBottomSheetView::IsWifiDetailLineSelectable(int lineIndex) const
+{
+    if (lineIndex < 0 || lineIndex >= _infoLineCount)
+        return false;
+
+    if (lineIndex == kWifiDetailSsidLineIndex || lineIndex == kWifiDetailWepKeyLineIndex)
+        return true;
+
+    if (!IsWifiProfileConfigured(_wifiDetailProfileIndex))
+        return false;
+
+    if (lineIndex == kWifiDetailAutoIpLineIndex || lineIndex == kWifiDetailAutoDnsLineIndex)
+        return true;
+
+    if (lineIndex == kWifiDetailEraseLineIndex)
+        return true;
+
+    if (lineIndex >= kWifiDetailIpAddressLineIndex && lineIndex <= kWifiDetailSubnetMaskLineIndex)
+        return !IsWifiAutomaticIp(_wifiDetailProfileIndex);
+
+    if (lineIndex >= kWifiDetailPrimaryDnsLineIndex && lineIndex <= kWifiDetailSecondaryDnsLineIndex)
+        return !IsWifiAutomaticDns(_wifiDetailProfileIndex);
+
+    return false;
+}
+
+int SettingsInfoBottomSheetView::FindWifiDetailSelectableLine(int index, int direction) const
+{
+    if (_infoLineCount <= 0)
+        return 0;
+
+    if (direction == 0)
+        direction = 1;
+
+    if (index < 0)
+        index = 0;
+    if (index >= _infoLineCount)
+        index = _infoLineCount - 1;
+
+    if (IsWifiDetailLineSelectable(index))
+        return index;
+
+    for (int i = index + direction; i >= 0 && i < _infoLineCount; i += direction)
+    {
+        if (IsWifiDetailLineSelectable(i))
+            return i;
+    }
+
+    const int oppositeDirection = -direction;
+    for (int i = index + oppositeDirection; i >= 0 && i < _infoLineCount; i += oppositeDirection)
+    {
+        if (IsWifiDetailLineSelectable(i))
+            return i;
+    }
+
+    for (int i = 0; i < _infoLineCount; i++)
+    {
+        if (IsWifiDetailLineSelectable(i))
+            return i;
+    }
+
+    return 0;
+}
+
+bool SettingsInfoBottomSheetView::ToggleWifiDetailAutoIp()
+{
+    if (!IsWifiProfileConfigured(_wifiDetailProfileIndex))
+        return false;
+
+    alignas(32) u8 rawProfile[FW_IPC_WIFI_PROFILE_SIZE];
+    if (!firmware_readWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    const bool isAutomaticIp = isRawWifiAutomaticIp(rawProfile);
+    const bool isAutomaticDns = isRawWifiAutomaticDns(rawProfile);
+    auto& backup = _wifiManualSettingsBackups[_wifiDetailProfileIndex];
+
+    if (isAutomaticIp)
+    {
+        if (!backup.hasIpSettings)
+        {
+            backup.hasIpSettings = true;
+            backup.ipAddress[0] = 192;
+            backup.ipAddress[1] = 168;
+            backup.ipAddress[2] = 1;
+            backup.ipAddress[3] = 100;
+            backup.gateway[0] = 192;
+            backup.gateway[1] = 168;
+            backup.gateway[2] = 1;
+            backup.gateway[3] = 1;
+            backup.subnetPrefix = 24;
+        }
+
+        std::memcpy(&rawProfile[0xC0], backup.ipAddress, sizeof(backup.ipAddress));
+        std::memcpy(&rawProfile[0xC4], backup.gateway, sizeof(backup.gateway));
+        rawProfile[0xD0] = backup.subnetPrefix;
+
+        if (isAutomaticDns)
+        {
+            if (!backup.hasDnsSettings)
+            {
+                backup.hasDnsSettings = true;
+                backup.primaryDns[0] = backup.gateway[0];
+                backup.primaryDns[1] = backup.gateway[1];
+                backup.primaryDns[2] = backup.gateway[2];
+                backup.primaryDns[3] = backup.gateway[3];
+                std::memset(backup.secondaryDns, 0, sizeof(backup.secondaryDns));
+            }
+
+            std::memcpy(&rawProfile[0xC8], backup.primaryDns, sizeof(backup.primaryDns));
+            std::memcpy(&rawProfile[0xCC], backup.secondaryDns, sizeof(backup.secondaryDns));
+        }
+    }
+    else
+    {
+        backup.hasIpSettings = true;
+        std::memcpy(backup.ipAddress, &rawProfile[0xC0], sizeof(backup.ipAddress));
+        std::memcpy(backup.gateway, &rawProfile[0xC4], sizeof(backup.gateway));
+        backup.subnetPrefix = rawProfile[0xD0];
+
+        std::memset(&rawProfile[0xC0], 0, 4);
+        std::memset(&rawProfile[0xC4], 0, 4);
+        rawProfile[0xD0] = 0;
+    }
+
+    if (!firmware_writeWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    RefreshWifiProfilesIfChanged();
+    SetWifiDetailSelection(_wifiDetailSelection);
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::ToggleWifiDetailAutoDns()
+{
+    if (!IsWifiProfileConfigured(_wifiDetailProfileIndex))
+        return false;
+
+    alignas(32) u8 rawProfile[FW_IPC_WIFI_PROFILE_SIZE];
+    if (!firmware_readWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    const bool isAutomaticIp = isRawWifiAutomaticIp(rawProfile);
+    const bool isAutomaticDns = isRawWifiAutomaticDns(rawProfile);
+    auto& backup = _wifiManualSettingsBackups[_wifiDetailProfileIndex];
+
+    if (isAutomaticDns)
+    {
+        if (!backup.hasDnsSettings)
+        {
+            backup.hasDnsSettings = true;
+            backup.primaryDns[0] = 192;
+            backup.primaryDns[1] = 168;
+            backup.primaryDns[2] = 1;
+            backup.primaryDns[3] = 1;
+            std::memset(backup.secondaryDns, 0, sizeof(backup.secondaryDns));
+        }
+
+        std::memcpy(&rawProfile[0xC8], backup.primaryDns, sizeof(backup.primaryDns));
+        std::memcpy(&rawProfile[0xCC], backup.secondaryDns, sizeof(backup.secondaryDns));
+    }
+    else
+    {
+        if (!isAutomaticIp)
+            return false;
+
+        backup.hasDnsSettings = true;
+        std::memcpy(backup.primaryDns, &rawProfile[0xC8], sizeof(backup.primaryDns));
+        std::memcpy(backup.secondaryDns, &rawProfile[0xCC], sizeof(backup.secondaryDns));
+
+        std::memset(&rawProfile[0xC8], 0, 4);
+        std::memset(&rawProfile[0xCC], 0, 4);
+    }
+
+    if (!firmware_writeWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    RefreshWifiProfilesIfChanged();
+    SetWifiDetailSelection(_wifiDetailSelection);
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::EraseWifiDetailConnection()
+{
+    if (_wifiDetailProfileIndex < 0 || _wifiDetailProfileIndex >= kWifiProfileCount)
+        return false;
+
+    alignas(32) u8 rawProfile[FW_IPC_WIFI_PROFILE_SIZE];
+    std::memset(rawProfile, 0xFF, sizeof(rawProfile));
+
+    if (!firmware_writeWifiProfile(_wifiDetailProfileIndex, rawProfile, sizeof(rawProfile)))
+        return false;
+
+    _wifiManualSettingsBackups[_wifiDetailProfileIndex] = WifiManualSettingsBackup{};
+    RefreshWifiProfilesIfChanged();
+    SetWifiDetailSelection(0);
+    return true;
+}
+
+bool SettingsInfoBottomSheetView::CycleWifiDetailFieldValue(int delta)
+{
+    if (delta == 0)
+        return false;
+
+    if (_wifiDetailSelection == kWifiDetailAutoIpLineIndex)
+        return ToggleWifiDetailAutoIp();
+
+    if (_wifiDetailSelection == kWifiDetailAutoDnsLineIndex)
+        return ToggleWifiDetailAutoDns();
+
+    return false;
+}
+
+void SettingsInfoBottomSheetView::HandleWifiDetailFieldAction()
+{
+    if (_wifiDetailProfileIndex < 0 || _wifiDetailProfileIndex >= kWifiProfileCount)
+        return;
+
+    if (_wifiDetailSelection == kWifiDetailSsidLineIndex)
+    {
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::EncodeFirmwareWifiSsidField(_wifiDetailProfileIndex));
+        return;
+    }
+
+    if (_wifiDetailSelection == kWifiDetailWepKeyLineIndex)
+    {
+        _romBrowserController->RequestFirmwareUserSettingsEdit(
+            IRomBrowserController::EncodeFirmwareWifiWepKeyField(_wifiDetailProfileIndex));
+        return;
+    }
+
+    if (_wifiDetailSelection == kWifiDetailEraseLineIndex)
+        EraseWifiDetailConnection();
+}
+
+void SettingsInfoBottomSheetView::RefreshWifiProfilesIfChanged()
+{
+    const u32 wifiProfilesRevision = firmware_getWifiProfilesRevision();
+    if (wifiProfilesRevision == _wifiProfilesRevision)
+        return;
+
+    const int listSelection = _wifiListSelection;
+    const int detailSelection = _wifiDetailSelection;
+    _wifiValueEditMode = WifiValueEditMode::None;
+    LoadWifiProfiles();
+
+    if (_page == Page::WifiList)
+    {
+        SetWifiListSelection(listSelection);
+        return;
+    }
+
+    BuildWifiDetailLines(_wifiDetailProfileIndex);
+    SetWifiDetailSelection(detailSelection);
 }
 
 void SettingsInfoBottomSheetView::PollFirmwareFieldChanges()
@@ -2020,9 +2831,10 @@ void SettingsInfoBottomSheetView::RefreshVisualStyles()
         else if (_page == Page::WifiDetail)
         {
             const int lineIndex = _wifiDetailScroll + i;
+            const bool isSelected = lineIndex == _wifiDetailSelection && lineIndex < _infoLineCount;
+            const bool isDisabled = lineIndex < _infoLineCount && !IsWifiDetailLineSelectable(lineIndex);
             _infoLineLabels[i].SetForegroundColor(
-                (lineIndex == _wifiDetailSelection && lineIndex < _infoLineCount)
-                    ? accentColor : fgColor);
+                isSelected ? accentColor : isDisabled ? fgVariant : fgColor);
         }
         else
         {
@@ -2720,6 +3532,10 @@ void SettingsInfoBottomSheetView::Update()
             _clockRefreshFramesRemaining--;
         }
     }
+    else if (_page == Page::WifiList || _page == Page::WifiDetail)
+    {
+        RefreshWifiProfilesIfChanged();
+    }
 
     if (_styleDirty)
         RefreshVisualStyles();
@@ -3097,13 +3913,61 @@ bool SettingsInfoBottomSheetView::HandleInput(const InputProvider& inputProvider
             return false;
 
         case Page::WifiDetail:
+        {
+            const bool wifiValueLineSelected = isWifiIpLineIndex(_wifiDetailSelection)
+                || _wifiDetailSelection == kWifiDetailSubnetMaskLineIndex;
+            const bool wifiEditing = IsWifiValueEditing();
+
             if (inputProvider.Triggered(InputKey::B))
+            {
+                if (wifiEditing)
+                    return CancelWifiDetailValueEdit(), true;
                 return SetPage(Page::WifiList), true;
+            }
             if (inputProvider.Triggered(InputKey::DpadUp))
+            {
+                if (wifiEditing)
+                    return AdjustWifiDetailEditValue(1), true;
                 return SetWifiDetailSelection(_wifiDetailSelection - 1), true;
+            }
             if (inputProvider.Triggered(InputKey::DpadDown))
+            {
+                if (wifiEditing)
+                    return AdjustWifiDetailEditValue(-1), true;
                 return SetWifiDetailSelection(_wifiDetailSelection + 1), true;
+            }
+            if (inputProvider.Triggered(InputKey::DpadLeft))
+            {
+                if (wifiEditing)
+                    return MoveWifiDetailEditPart(-1), true;
+                if (wifiValueLineSelected)
+                    return ToggleWifiDetailFocusPart(-1), true;
+                if (CycleWifiDetailFieldValue(-1))
+                    return true;
+            }
+            if (inputProvider.Triggered(InputKey::DpadRight))
+            {
+                if (wifiEditing)
+                    return MoveWifiDetailEditPart(1), true;
+                if (wifiValueLineSelected)
+                    return ToggleWifiDetailFocusPart(1), true;
+                if (CycleWifiDetailFieldValue(1))
+                    return true;
+            }
+            if (inputProvider.Triggered(InputKey::A))
+            {
+                if (wifiValueLineSelected)
+                {
+                    if (wifiEditing)
+                        return CommitWifiDetailValueEdit(), true;
+                    return BeginWifiDetailValueEdit(), true;
+                }
+                if (CycleWifiDetailFieldValue(1))
+                    return true;
+                return HandleWifiDetailFieldAction(), true;
+            }
             return false;
+        }
 
         default:
             return false;

@@ -28,6 +28,39 @@ public:
 
     static constexpr int kNoFirmwareEditRequest = -1;
     static constexpr int kFirmwareWriteOnlyRequest = -2;
+    static constexpr int kFirmwareWifiSsidFieldBase = 100;
+    static constexpr int kFirmwareWifiWepKeyFieldBase = 110;
+
+    static int EncodeFirmwareWifiSsidField(int profileIndex)
+    {
+        return kFirmwareWifiSsidFieldBase + profileIndex;
+    }
+
+    static int EncodeFirmwareWifiWepKeyField(int profileIndex)
+    {
+        return kFirmwareWifiWepKeyFieldBase + profileIndex;
+    }
+
+    static bool IsFirmwareWifiSsidField(int fieldId)
+    {
+        return fieldId >= kFirmwareWifiSsidFieldBase
+            && fieldId < kFirmwareWifiSsidFieldBase + 3;
+    }
+
+    static bool IsFirmwareWifiWepKeyField(int fieldId)
+    {
+        return fieldId >= kFirmwareWifiWepKeyFieldBase
+            && fieldId < kFirmwareWifiWepKeyFieldBase + 3;
+    }
+
+    static int DecodeFirmwareWifiProfileIndex(int fieldId)
+    {
+        if (IsFirmwareWifiSsidField(fieldId))
+            return fieldId - kFirmwareWifiSsidFieldBase;
+        if (IsFirmwareWifiWepKeyField(fieldId))
+            return fieldId - kFirmwareWifiWepKeyFieldBase;
+        return -1;
+    }
 
     virtual void NavigateUp() = 0;
     virtual void NavigateToPath(const TCHAR* name) = 0;
