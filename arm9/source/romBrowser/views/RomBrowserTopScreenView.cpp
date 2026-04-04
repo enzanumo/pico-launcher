@@ -391,43 +391,56 @@ void RomBrowserTopScreenView::UpdateLabelBackgrounds()
 {
     const auto& layout = _layoutService->GetCurrentLayout();
     const Rgb<8, 8, 8> dateTime1Color(layout.dateTime1.colorR, layout.dateTime1.colorG, layout.dateTime1.colorB);
+    const Rgb<8, 8, 8> dateTime1Blend(layout.dateTime1.blendR, layout.dateTime1.blendG, layout.dateTime1.blendB);
     const Rgb<8, 8, 8> dateTime2Color(layout.dateTime2.colorR, layout.dateTime2.colorG, layout.dateTime2.colorB);
+    const Rgb<8, 8, 8> dateTime2Blend(layout.dateTime2.blendR, layout.dateTime2.blendG, layout.dateTime2.blendB);
     const Rgb<8, 8, 8> usernameColor(layout.username.colorR, layout.username.colorG, layout.username.colorB);
+    const Rgb<8, 8, 8> usernameBlend(layout.username.blendR, layout.username.blendG, layout.username.blendB);
     const Rgb<8, 8, 8> gameTitleColor(layout.gameTitle.colorR, layout.gameTitle.colorG, layout.gameTitle.colorB);
+    const Rgb<8, 8, 8> gameTitleBlend(layout.gameTitle.blendR, layout.gameTitle.blendG, layout.gameTitle.blendB);
     const Rgb<8, 8, 8> prefixColor(layout.prefix.colorR, layout.prefix.colorG, layout.prefix.colorB);
+    const Rgb<8, 8, 8> prefixBlend(layout.prefix.blendR, layout.prefix.blendG, layout.prefix.blendB);
     const Rgb<8, 8, 8> titleIdColor(layout.TitleID.colorR, layout.TitleID.colorG, layout.TitleID.colorB);
+    const Rgb<8, 8, 8> titleIdBlend(layout.TitleID.blendR, layout.TitleID.blendG, layout.TitleID.blendB);
     const Rgb<8, 8, 8> titleIdTagColor(
         layout.TitleID.labelColorR, layout.TitleID.labelColorG, layout.TitleID.labelColorB);
+    const Rgb<8, 8, 8> titleIdTagBlend(
+        layout.TitleID.labelBlendR, layout.TitleID.labelBlendG, layout.TitleID.labelBlendB);
     const Rgb<8, 8, 8> regionColor(layout.region.colorR, layout.region.colorG, layout.region.colorB);
+    const Rgb<8, 8, 8> regionBlend(layout.region.blendR, layout.region.blendG, layout.region.blendB);
     const Rgb<8, 8, 8> crcColor(layout.crc.colorR, layout.crc.colorG, layout.crc.colorB);
+    const Rgb<8, 8, 8> crcBlend(layout.crc.blendR, layout.crc.blendG, layout.crc.blendB);
     const Rgb<8, 8, 8> versionColor(layout.version.colorR, layout.version.colorG, layout.version.colorB);
+    const Rgb<8, 8, 8> versionBlend(layout.version.blendR, layout.version.blendG, layout.version.blendB);
 
-    _dateTime1Label.SetForegroundColor(dateTime1Color);
-    _dateTime2Label.SetForegroundColor(dateTime2Color);
-    _usernameLabel.SetForegroundColor(usernameColor);
-
-    if (!_useMaterialCardBackgrounds || !_materialColorScheme)
+    auto applyLabelStyle = [this](Label2DView& label,
+        const Rgb<8, 8, 8>& configuredColor, const Rgb<8, 8, 8>& configuredBlend)
     {
-        return;
-    }
+        const bool useMaterialFallback = _useMaterialCardBackgrounds && _materialColorScheme
+            && configuredBlend.r == 0 && configuredBlend.g == 0 && configuredBlend.b == 0;
 
-    auto applyMaterialStyle = [this](Label2DView& label, const Rgb<8, 8, 8>& configuredColor)
-    {
-        const auto bounds = label.GetBounds();
-        label.SetBackgroundColor(GetMaterialFieldBackground(*_materialColorScheme, bounds));
-        label.SetForegroundColor(GetMaterialFieldForeground(*_materialColorScheme, bounds, configuredColor));
+        if (useMaterialFallback)
+        {
+            const auto bounds = label.GetBounds();
+            label.SetBackgroundColor(GetMaterialFieldBackground(*_materialColorScheme, bounds));
+            label.SetForegroundColor(GetMaterialFieldForeground(*_materialColorScheme, bounds, configuredColor));
+            return;
+        }
+
+        label.SetBackgroundColor(configuredBlend);
+        label.SetForegroundColor(configuredColor);
     };
 
-    applyMaterialStyle(_dateTime1Label, dateTime1Color);
-    applyMaterialStyle(_dateTime2Label, dateTime2Color);
-    applyMaterialStyle(_usernameLabel, usernameColor);
-    applyMaterialStyle(_gameTitleLabel, gameTitleColor);
-    applyMaterialStyle(_prefixLabel, prefixColor);
-    applyMaterialStyle(_titleIdLabel, titleIdColor);
-    applyMaterialStyle(_titleIdTagLabel, titleIdTagColor);
-    applyMaterialStyle(_regionLabel, regionColor);
-    applyMaterialStyle(_crcLabel, crcColor);
-    applyMaterialStyle(_versionLabel, versionColor);
+    applyLabelStyle(_dateTime1Label, dateTime1Color, dateTime1Blend);
+    applyLabelStyle(_dateTime2Label, dateTime2Color, dateTime2Blend);
+    applyLabelStyle(_usernameLabel, usernameColor, usernameBlend);
+    applyLabelStyle(_gameTitleLabel, gameTitleColor, gameTitleBlend);
+    applyLabelStyle(_prefixLabel, prefixColor, prefixBlend);
+    applyLabelStyle(_titleIdLabel, titleIdColor, titleIdBlend);
+    applyLabelStyle(_titleIdTagLabel, titleIdTagColor, titleIdTagBlend);
+    applyLabelStyle(_regionLabel, regionColor, regionBlend);
+    applyLabelStyle(_crcLabel, crcColor, crcBlend);
+    applyLabelStyle(_versionLabel, versionColor, versionBlend);
 }
 
 void RomBrowserTopScreenView::RefreshSelectedRomMetadata(const InternalFileInfo* internalFileInfo)
@@ -758,6 +771,9 @@ void RomBrowserTopScreenView::Update()
     fileInfoLayout.iconVisible = layout.icon.visible != 0;
     fileInfoLayout.iconX = layout.icon.x;
     fileInfoLayout.iconY = layout.icon.y;
+    fileInfoLayout.iconBlendR = layout.themeVisuals.topIconBlendR;
+    fileInfoLayout.iconBlendG = layout.themeVisuals.topIconBlendG;
+    fileInfoLayout.iconBlendB = layout.themeVisuals.topIconBlendB;
     fileInfoLayout.romNameRow1Visible = layout.romNameRow1.visible != 0;
     fileInfoLayout.romNameRow1X = layout.romNameRow1.x;
     fileInfoLayout.romNameRow1Y = layout.romNameRow1.y;
@@ -773,12 +789,21 @@ void RomBrowserTopScreenView::Update()
     fileInfoLayout.romNameRow1ColorR = layout.romNameRow1.colorR;
     fileInfoLayout.romNameRow1ColorG = layout.romNameRow1.colorG;
     fileInfoLayout.romNameRow1ColorB = layout.romNameRow1.colorB;
+    fileInfoLayout.romNameRow1BlendR = layout.romNameRow1.blendR;
+    fileInfoLayout.romNameRow1BlendG = layout.romNameRow1.blendG;
+    fileInfoLayout.romNameRow1BlendB = layout.romNameRow1.blendB;
     fileInfoLayout.romNameRow2ColorR = layout.romNameRow2.colorR;
     fileInfoLayout.romNameRow2ColorG = layout.romNameRow2.colorG;
     fileInfoLayout.romNameRow2ColorB = layout.romNameRow2.colorB;
+    fileInfoLayout.romNameRow2BlendR = layout.romNameRow2.blendR;
+    fileInfoLayout.romNameRow2BlendG = layout.romNameRow2.blendG;
+    fileInfoLayout.romNameRow2BlendB = layout.romNameRow2.blendB;
     fileInfoLayout.romNameRow3ColorR = layout.romNameRow3.colorR;
     fileInfoLayout.romNameRow3ColorG = layout.romNameRow3.colorG;
     fileInfoLayout.romNameRow3ColorB = layout.romNameRow3.colorB;
+    fileInfoLayout.romNameRow3BlendR = layout.romNameRow3.blendR;
+    fileInfoLayout.romNameRow3BlendG = layout.romNameRow3.blendG;
+    fileInfoLayout.romNameRow3BlendB = layout.romNameRow3.blendB;
     fileInfoLayout.fileNameVisible = layout.fileName.visible != 0;
     fileInfoLayout.fileNameX = layout.fileName.x;
     fileInfoLayout.fileNameY = layout.fileName.y;
@@ -786,6 +811,9 @@ void RomBrowserTopScreenView::Update()
     fileInfoLayout.fileNameColorR = layout.fileName.colorR;
     fileInfoLayout.fileNameColorG = layout.fileName.colorG;
     fileInfoLayout.fileNameColorB = layout.fileName.colorB;
+    fileInfoLayout.fileNameBlendR = layout.fileName.blendR;
+    fileInfoLayout.fileNameBlendG = layout.fileName.blendG;
+    fileInfoLayout.fileNameBlendB = layout.fileName.blendB;
     fileInfoLayout.fileNameScrollEnabled = layout.fileName.scroll != 0;
     fileInfoLayout.fileNameScrollSpeed = layout.fileName.scrollSpeed;
     _fileInfoView->SetLayoutConfig(fileInfoLayout);

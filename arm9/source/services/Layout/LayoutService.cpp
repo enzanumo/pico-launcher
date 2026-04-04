@@ -2,6 +2,7 @@
 #include <memory>
 #include "fat/File.h"
 #include "fat/Directory.h"
+#include "json/ArduinoJson.h"
 #include "core/mini-printf.h"
 #include "LayoutService.h"
 
@@ -71,10 +72,191 @@
  *     colorR, colorG, colorB
  */
 
-#define LAYOUT_HEADER_SIZE  5u   // magic(4) + version(1)
-#define LAYOUT_PACKED_DATA_SIZE 150u
-#define LAYOUT_MAX_DATA_SIZE LAYOUT_PACKED_DATA_SIZE
-#define LAYOUT_FILE_SIZE    (LAYOUT_HEADER_SIZE + LAYOUT_MAX_DATA_SIZE)
+#define LAYOUT_HEADER_SIZE  5u
+#define LAYOUT_PACKED_DATA_SIZE 208u
+#define LAYOUT_FILE_SIZE    (LAYOUT_HEADER_SIZE + LAYOUT_PACKED_DATA_SIZE)
+
+#define LAYOUT_THEME_JSON_FILE_FMT "/_pico/themes/%s/theme.json"
+#define LAYOUT_THEME_JSON_RESERVED_SIZE 4096
+
+#define KEY_COLOR_R     "r"
+#define KEY_COLOR_G     "g"
+#define KEY_COLOR_B     "b"
+#define KEY_POINT_X     "x"
+#define KEY_POINT_Y     "y"
+
+#define KEY_TOP_ICON                    "topIcon"
+#define KEY_TOP_BANNER_TEXT_LINE_0      "topBannerTextLine0"
+#define KEY_TOP_BANNER_TEXT_LINE_1      "topBannerTextLine1"
+#define KEY_TOP_BANNER_TEXT_LINE_2      "topBannerTextLine2"
+#define KEY_TOP_FILE_NAME_TEXT          "topFileNameText"
+#define KEY_TOP_COVER                   "topCover"
+#define KEY_GRID_ICON                   "gridIcon"
+#define KEY_BANNER_LIST_ICON            "bannerListIcon"
+#define KEY_BANNER_LIST_TEXT_LINE_0     "bannerListTextLine0"
+#define KEY_BANNER_LIST_TEXT_LINE_1     "bannerListTextLine1"
+#define KEY_BANNER_LIST_TEXT_LINE_2     "bannerListTextLine2"
+
+#define KEY_ELEMENT_POSITION        "position"
+#define KEY_ELEMENT_TEXT_COLOR      "textColor"
+#define KEY_ELEMENT_BLEND_COLOR     "blendColor"
+
+static u8 ClampByteValue(int value)
+{
+    if (value < 0)
+        return 0;
+    if (value > 255)
+        return 255;
+    return (u8)value;
+}
+
+static void ApplyJsonColor(const JsonVariantConst& json, u8& colorR, u8& colorG, u8& colorB)
+{
+    JsonObjectConst color = json.as<JsonObjectConst>();
+    if (color.isNull())
+        return;
+
+    colorR = ClampByteValue(color[KEY_COLOR_R] | (int)colorR);
+    colorG = ClampByteValue(color[KEY_COLOR_G] | (int)colorG);
+    colorB = ClampByteValue(color[KEY_COLOR_B] | (int)colorB);
+}
+
+static void ApplyJsonPosition(const JsonVariantConst& json, s16& x, s16& y)
+{
+    JsonObjectConst position = json.as<JsonObjectConst>();
+    if (position.isNull())
+        return;
+
+    x = (s16)(position[KEY_POINT_X] | (int)x);
+    y = (s16)(position[KEY_POINT_Y] | (int)y);
+}
+
+static void ApplyThemeJsonTopText(const JsonVariantConst& json, LayoutElement& element)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonPosition(info[KEY_ELEMENT_POSITION], element.x, element.y);
+    ApplyJsonColor(info[KEY_ELEMENT_TEXT_COLOR], element.colorR, element.colorG, element.colorB);
+    ApplyJsonColor(info[KEY_ELEMENT_BLEND_COLOR], element.blendR, element.blendG, element.blendB);
+}
+
+static void ApplyThemeJsonFileName(const JsonVariantConst& json, LayoutFilename& element)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonPosition(info[KEY_ELEMENT_POSITION], element.x, element.y);
+    ApplyJsonColor(info[KEY_ELEMENT_TEXT_COLOR], element.colorR, element.colorG, element.colorB);
+    ApplyJsonColor(info[KEY_ELEMENT_BLEND_COLOR], element.blendR, element.blendG, element.blendB);
+}
+
+static void ApplyThemeJsonTopIcon(const JsonVariantConst& json, LayoutElementNoFont& element,
+    u8& blendR, u8& blendG, u8& blendB)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonPosition(info[KEY_ELEMENT_POSITION], element.x, element.y);
+    ApplyJsonColor(info[KEY_ELEMENT_BLEND_COLOR], blendR, blendG, blendB);
+}
+
+static void ApplyThemeJsonTopCover(const JsonVariantConst& json, LayoutElementNoFont& element)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonPosition(info[KEY_ELEMENT_POSITION], element.x, element.y);
+}
+
+static void ApplyThemeJsonBottomIcon(const JsonVariantConst& json, u8& blendR, u8& blendG, u8& blendB)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonColor(info[KEY_ELEMENT_BLEND_COLOR], blendR, blendG, blendB);
+}
+
+static void ApplyThemeJsonBottomText(const JsonVariantConst& json, u8& colorR, u8& colorG, u8& colorB)
+{
+    JsonObjectConst info = json.as<JsonObjectConst>();
+    if (info.isNull())
+        return;
+
+    ApplyJsonColor(info[KEY_ELEMENT_TEXT_COLOR], colorR, colorG, colorB);
+}
+
+static void ApplyThemeJsonLayout(const JsonDocument& json, LayoutData& data)
+{
+    ApplyThemeJsonTopCover(json[KEY_TOP_COVER], data.boxArt);
+
+    ApplyThemeJsonTopIcon(json[KEY_TOP_ICON], data.icon,
+        data.themeVisuals.topIconBlendR, data.themeVisuals.topIconBlendG, data.themeVisuals.topIconBlendB);
+
+    ApplyThemeJsonTopText(json[KEY_TOP_BANNER_TEXT_LINE_0], data.romNameRow1);
+    ApplyThemeJsonTopText(json[KEY_TOP_BANNER_TEXT_LINE_1], data.romNameRow2);
+    ApplyThemeJsonTopText(json[KEY_TOP_BANNER_TEXT_LINE_2], data.romNameRow3);
+    ApplyThemeJsonFileName(json[KEY_TOP_FILE_NAME_TEXT], data.fileName);
+
+    ApplyThemeJsonBottomIcon(json[KEY_GRID_ICON],
+        data.themeVisuals.gridIconBlendR, data.themeVisuals.gridIconBlendG, data.themeVisuals.gridIconBlendB);
+    ApplyThemeJsonBottomIcon(json[KEY_BANNER_LIST_ICON],
+        data.themeVisuals.bannerListIconBlendR, data.themeVisuals.bannerListIconBlendG, data.themeVisuals.bannerListIconBlendB);
+
+    ApplyThemeJsonBottomText(json[KEY_BANNER_LIST_TEXT_LINE_0],
+        data.themeVisuals.bannerListTextLine0ColorR,
+        data.themeVisuals.bannerListTextLine0ColorG,
+        data.themeVisuals.bannerListTextLine0ColorB);
+    ApplyThemeJsonBottomText(json[KEY_BANNER_LIST_TEXT_LINE_1],
+        data.themeVisuals.bannerListTextLine1ColorR,
+        data.themeVisuals.bannerListTextLine1ColorG,
+        data.themeVisuals.bannerListTextLine1ColorB);
+    ApplyThemeJsonBottomText(json[KEY_BANNER_LIST_TEXT_LINE_2],
+        data.themeVisuals.bannerListTextLine2ColorR,
+        data.themeVisuals.bannerListTextLine2ColorG,
+        data.themeVisuals.bannerListTextLine2ColorB);
+}
+
+static bool ReadJsonThemeFile(const char* themeName, DynamicJsonDocument& json)
+{
+    char path[128];
+    mini_snprintf(path, sizeof(path), LAYOUT_THEME_JSON_FILE_FMT, themeName);
+
+    const auto file = std::make_unique<File>();
+    if (file->Open(path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+        return false;
+
+    u32 fileSize = file->GetSize();
+    if (fileSize == 0)
+        return false;
+
+    std::unique_ptr<u8[]> fileData(new(cache_align) u8[fileSize]);
+    u32 bytesRead = 0;
+    if (file->Read(fileData.get(), fileSize, bytesRead) != FR_OK || bytesRead != fileSize)
+        return false;
+
+    return deserializeJson(json, fileData.get(), fileSize) == DeserializationError::Ok;
+}
+
+static void WriteJsonColor(JsonObject object, const char* key, u8 colorR, u8 colorG, u8 colorB)
+{
+    JsonObject color = object[key].to<JsonObject>();
+    color[KEY_COLOR_R] = colorR;
+    color[KEY_COLOR_G] = colorG;
+    color[KEY_COLOR_B] = colorB;
+}
+
+static void WriteJsonPosition(JsonObject object, const char* key, s16 x, s16 y)
+{
+    JsonObject position = object[key].to<JsonObject>();
+    position[KEY_POINT_X] = x;
+    position[KEY_POINT_Y] = y;
+}
 
 static void PackLayoutData(const LayoutData& d, u8* buf)
 {
@@ -86,368 +268,319 @@ static void PackLayoutData(const LayoutData& d, u8* buf)
         buf[i++] = (u8)((value >> 8) & 0xFF);
     };
 
-    // DateTime1
-    writeU8(d.dateTime1.visible);
-    writeS16(d.dateTime1.y);
-    writeS16(d.dateTime1.x);
-    writeU8(d.dateTime1.format);
-    writeU8(d.dateTime1.separator);
-    writeU8(d.dateTime1.font);
-    writeU8(d.dateTime1.colorR);
-    writeU8(d.dateTime1.colorG);
-    writeU8(d.dateTime1.colorB);
+    auto writeElement = [&](const LayoutElement& element) {
+        writeU8(element.visible);
+        writeS16(element.x);
+        writeS16(element.y);
+        writeU8(element.font);
+        writeU8(element.colorR);
+        writeU8(element.colorG);
+        writeU8(element.colorB);
+        writeU8(element.blendR);
+        writeU8(element.blendG);
+        writeU8(element.blendB);
+    };
 
-    // DateTime2
-    writeU8(d.dateTime2.visible);
-    writeS16(d.dateTime2.y);
-    writeS16(d.dateTime2.x);
-    writeU8(d.dateTime2.format);
-    writeU8(d.dateTime2.separator);
-    writeU8(d.dateTime2.font);
-    writeU8(d.dateTime2.colorR);
-    writeU8(d.dateTime2.colorG);
-    writeU8(d.dateTime2.colorB);
+    auto writeDateTime = [&](const LayoutDateTime& dateTime) {
+        writeU8(dateTime.visible);
+        writeS16(dateTime.x);
+        writeS16(dateTime.y);
+        writeU8(dateTime.format);
+        writeU8(dateTime.separator);
+        writeU8(dateTime.font);
+        writeU8(dateTime.colorR);
+        writeU8(dateTime.colorG);
+        writeU8(dateTime.colorB);
+        writeU8(dateTime.blendR);
+        writeU8(dateTime.blendG);
+        writeU8(dateTime.blendB);
+    };
 
-    // Username
-    writeU8(d.username.visible);
-    writeS16(d.username.y);
-    writeS16(d.username.x);
-    writeU8(d.username.font);
-    writeU8(d.username.colorR);
-    writeU8(d.username.colorG);
-    writeU8(d.username.colorB);
+    auto writeNoFont = [&](const LayoutElementNoFont& element) {
+        writeU8(element.visible);
+        writeS16(element.x);
+        writeS16(element.y);
+    };
 
-    // Game Title
-    writeU8(d.gameTitle.visible);
-    writeS16(d.gameTitle.y);
-    writeS16(d.gameTitle.x);
-    writeU8(d.gameTitle.font);
-    writeU8(d.gameTitle.colorR);
-    writeU8(d.gameTitle.colorG);
-    writeU8(d.gameTitle.colorB);
+    writeDateTime(d.dateTime1);
+    writeDateTime(d.dateTime2);
+    writeElement(d.username);
+    writeElement(d.gameTitle);
 
-    // Prefix
     writeU8(d.prefix.visible);
-    writeS16(d.prefix.y);
     writeS16(d.prefix.x);
+    writeS16(d.prefix.y);
     writeU8(d.prefix.font);
     writeU8(d.prefix.trailingDash);
     writeU8(d.prefix.colorR);
     writeU8(d.prefix.colorG);
     writeU8(d.prefix.colorB);
+    writeU8(d.prefix.blendR);
+    writeU8(d.prefix.blendG);
+    writeU8(d.prefix.blendB);
     writeU8(d.prefix.gbaPrefixMode);
     writeU8(d.prefix.ntrPrefixMode);
     writeU8(d.prefix.twlPrefixMode);
 
-    // Title ID
     writeU8(d.TitleID.visible);
-    writeS16(d.TitleID.y);
     writeS16(d.TitleID.x);
+    writeS16(d.TitleID.y);
     writeU8(d.TitleID.font);
     writeU8(d.TitleID.trailingDash);
     writeU8(d.TitleID.colorR);
     writeU8(d.TitleID.colorG);
     writeU8(d.TitleID.colorB);
+    writeU8(d.TitleID.blendR);
+    writeU8(d.TitleID.blendG);
+    writeU8(d.TitleID.blendB);
     writeU8(d.TitleID.showLabelText);
     writeU8(d.TitleID.labelFont);
-    writeS16(d.TitleID.labelY);
     writeS16(d.TitleID.labelX);
+    writeS16(d.TitleID.labelY);
     writeU8(d.TitleID.labelColorR);
     writeU8(d.TitleID.labelColorG);
     writeU8(d.TitleID.labelColorB);
+    writeU8(d.TitleID.labelBlendR);
+    writeU8(d.TitleID.labelBlendG);
+    writeU8(d.TitleID.labelBlendB);
 
-    // Region
     writeU8(d.region.visible);
-    writeS16(d.region.y);
     writeS16(d.region.x);
+    writeS16(d.region.y);
     writeU8(d.region.font);
     writeU8(d.region.trailingDash);
     writeU8(d.region.colorR);
     writeU8(d.region.colorG);
     writeU8(d.region.colorB);
+    writeU8(d.region.blendR);
+    writeU8(d.region.blendG);
+    writeU8(d.region.blendB);
 
-    // CRC
-    writeU8(d.crc.visible);
-    writeS16(d.crc.y);
-    writeS16(d.crc.x);
-    writeU8(d.crc.font);
-    writeU8(d.crc.colorR);
-    writeU8(d.crc.colorG);
-    writeU8(d.crc.colorB);
+    writeElement(d.crc);
+    writeElement(d.version);
+    writeNoFont(d.boxArt);
+    writeNoFont(d.icon);
+    writeElement(d.romNameRow1);
+    writeElement(d.romNameRow2);
+    writeElement(d.romNameRow3);
 
-    // Version
-    writeU8(d.version.visible);
-    writeS16(d.version.y);
-    writeS16(d.version.x);
-    writeU8(d.version.font);
-    writeU8(d.version.colorR);
-    writeU8(d.version.colorG);
-    writeU8(d.version.colorB);
-
-    // Box Art
-    writeU8(d.boxArt.visible);
-    writeS16(d.boxArt.y);
-    writeS16(d.boxArt.x);
-
-    // Icon
-    writeU8(d.icon.visible);
-    writeS16(d.icon.y);
-    writeS16(d.icon.x);
-
-    // ROM Name Row 1
-    writeU8(d.romNameRow1.visible);
-    writeS16(d.romNameRow1.y);
-    writeS16(d.romNameRow1.x);
-    writeU8(d.romNameRow1.font);
-    writeU8(d.romNameRow1.colorR);
-    writeU8(d.romNameRow1.colorG);
-    writeU8(d.romNameRow1.colorB);
-
-    // ROM Name Row 2
-    writeU8(d.romNameRow2.visible);
-    writeS16(d.romNameRow2.y);
-    writeS16(d.romNameRow2.x);
-    writeU8(d.romNameRow2.font);
-    writeU8(d.romNameRow2.colorR);
-    writeU8(d.romNameRow2.colorG);
-    writeU8(d.romNameRow2.colorB);
-
-    // ROM Name Row 3
-    writeU8(d.romNameRow3.visible);
-    writeS16(d.romNameRow3.y);
-    writeS16(d.romNameRow3.x);
-    writeU8(d.romNameRow3.font);
-    writeU8(d.romNameRow3.colorR);
-    writeU8(d.romNameRow3.colorG);
-    writeU8(d.romNameRow3.colorB);
-
-    // File Name
     writeU8(d.fileName.visible);
-    writeS16(d.fileName.y);
     writeS16(d.fileName.x);
+    writeS16(d.fileName.y);
     writeU8(d.fileName.font);
     writeU8(d.fileName.scroll);
     writeU8(d.fileName.scrollSpeed);
     writeU8(d.fileName.colorR);
     writeU8(d.fileName.colorG);
     writeU8(d.fileName.colorB);
+    writeU8(d.fileName.blendR);
+    writeU8(d.fileName.blendG);
+    writeU8(d.fileName.blendB);
+
+    writeU8(d.themeVisuals.topIconBlendR);
+    writeU8(d.themeVisuals.topIconBlendG);
+    writeU8(d.themeVisuals.topIconBlendB);
+    writeU8(d.themeVisuals.gridIconBlendR);
+    writeU8(d.themeVisuals.gridIconBlendG);
+    writeU8(d.themeVisuals.gridIconBlendB);
+    writeU8(d.themeVisuals.bannerListIconBlendR);
+    writeU8(d.themeVisuals.bannerListIconBlendG);
+    writeU8(d.themeVisuals.bannerListIconBlendB);
+    writeU8(d.themeVisuals.bannerListTextLine0ColorR);
+    writeU8(d.themeVisuals.bannerListTextLine0ColorG);
+    writeU8(d.themeVisuals.bannerListTextLine0ColorB);
+    writeU8(d.themeVisuals.bannerListTextLine1ColorR);
+    writeU8(d.themeVisuals.bannerListTextLine1ColorG);
+    writeU8(d.themeVisuals.bannerListTextLine1ColorB);
+    writeU8(d.themeVisuals.bannerListTextLine2ColorR);
+    writeU8(d.themeVisuals.bannerListTextLine2ColorG);
+    writeU8(d.themeVisuals.bannerListTextLine2ColorB);
 }
 
-static void UnpackLayoutData(const u8* buf, u32 dataSize, LayoutData& d)
+static void UnpackLayoutData(const u8* buf, LayoutData& d)
 {
-    if (dataSize == 0)
-        return;
-
     u32 i = 0;
 
-    auto readU8  = [&](u8& out) -> bool {
-        if (i + 1 > dataSize)
-            return false;
-        out = buf[i++];
-        return true;
-    };
+    auto readU8 = [&]() -> u8 { return buf[i++]; };
     auto readS16 = [&]() -> s16 {
         u8 lo = buf[i++];
         u8 hi = buf[i++];
         return (s16)(lo | (hi << 8));
     };
 
-    auto readS16Safe = [&](s16& out) -> bool {
-        if (i + 2 > dataSize)
-            return false;
-        out = readS16();
-        return true;
+    auto readElement = [&](LayoutElement& element) {
+        element.visible = readU8();
+        element.x = readS16();
+        element.y = readS16();
+        element.font = readU8();
+        element.colorR = readU8();
+        element.colorG = readU8();
+        element.colorB = readU8();
+        element.blendR = readU8();
+        element.blendG = readU8();
+        element.blendB = readU8();
     };
 
-    auto readU8OrReturn = [&](u8& out) {
-        if (!readU8(out))
-            return false;
-        return true;
+    auto readDateTime = [&](LayoutDateTime& dateTime) {
+        dateTime.visible = readU8();
+        dateTime.x = readS16();
+        dateTime.y = readS16();
+        dateTime.format = readU8();
+        dateTime.separator = readU8();
+        dateTime.font = readU8();
+        dateTime.colorR = readU8();
+        dateTime.colorG = readU8();
+        dateTime.colorB = readU8();
+        dateTime.blendR = readU8();
+        dateTime.blendG = readU8();
+        dateTime.blendB = readU8();
     };
 
-    auto readS16OrReturn = [&](s16& out) {
-        if (!readS16Safe(out))
-            return false;
-        return true;
+    auto readNoFont = [&](LayoutElementNoFont& element) {
+        element.visible = readU8();
+        element.x = readS16();
+        element.y = readS16();
     };
 
-    // DateTime1
-    if (!readU8OrReturn(d.dateTime1.visible)) return;
-    if (!readS16OrReturn(d.dateTime1.y)) return;
-    if (!readS16OrReturn(d.dateTime1.x)) return;
-    if (!readU8OrReturn(d.dateTime1.format)) return;
-    if (!readU8OrReturn(d.dateTime1.separator)) return;
-    if (!readU8OrReturn(d.dateTime1.font)) return;
-    if (!readU8OrReturn(d.dateTime1.colorR)) return;
-    if (!readU8OrReturn(d.dateTime1.colorG)) return;
-    if (!readU8OrReturn(d.dateTime1.colorB)) return;
+    readDateTime(d.dateTime1);
+    readDateTime(d.dateTime2);
+    readElement(d.username);
+    readElement(d.gameTitle);
 
-    // DateTime2
-    if (!readU8OrReturn(d.dateTime2.visible)) return;
-    if (!readS16OrReturn(d.dateTime2.y)) return;
-    if (!readS16OrReturn(d.dateTime2.x)) return;
-    if (!readU8OrReturn(d.dateTime2.format)) return;
-    if (!readU8OrReturn(d.dateTime2.separator)) return;
-    if (!readU8OrReturn(d.dateTime2.font)) return;
-    if (!readU8OrReturn(d.dateTime2.colorR)) return;
-    if (!readU8OrReturn(d.dateTime2.colorG)) return;
-    if (!readU8OrReturn(d.dateTime2.colorB)) return;
+    d.prefix.visible = readU8();
+    d.prefix.x = readS16();
+    d.prefix.y = readS16();
+    d.prefix.font = readU8();
+    d.prefix.trailingDash = readU8();
+    d.prefix.colorR = readU8();
+    d.prefix.colorG = readU8();
+    d.prefix.colorB = readU8();
+    d.prefix.blendR = readU8();
+    d.prefix.blendG = readU8();
+    d.prefix.blendB = readU8();
+    d.prefix.gbaPrefixMode = readU8();
+    d.prefix.ntrPrefixMode = readU8();
+    d.prefix.twlPrefixMode = readU8();
 
-    // Username
-    if (!readU8OrReturn(d.username.visible)) return;
-    if (!readS16OrReturn(d.username.y)) return;
-    if (!readS16OrReturn(d.username.x)) return;
-    if (!readU8OrReturn(d.username.font)) return;
-    if (!readU8OrReturn(d.username.colorR)) return;
-    if (!readU8OrReturn(d.username.colorG)) return;
-    if (!readU8OrReturn(d.username.colorB)) return;
-    
-    // Game Title
-    if (!readU8OrReturn(d.gameTitle.visible)) return;
-    if (!readS16OrReturn(d.gameTitle.y)) return;
-    if (!readS16OrReturn(d.gameTitle.x)) return;
-    if (!readU8OrReturn(d.gameTitle.font)) return;
-    if (!readU8OrReturn(d.gameTitle.colorR)) return;
-    if (!readU8OrReturn(d.gameTitle.colorG)) return;
-    if (!readU8OrReturn(d.gameTitle.colorB)) return;
+    d.TitleID.visible = readU8();
+    d.TitleID.x = readS16();
+    d.TitleID.y = readS16();
+    d.TitleID.font = readU8();
+    d.TitleID.trailingDash = readU8();
+    d.TitleID.colorR = readU8();
+    d.TitleID.colorG = readU8();
+    d.TitleID.colorB = readU8();
+    d.TitleID.blendR = readU8();
+    d.TitleID.blendG = readU8();
+    d.TitleID.blendB = readU8();
+    d.TitleID.showLabelText = readU8();
+    d.TitleID.labelFont = readU8();
+    d.TitleID.labelX = readS16();
+    d.TitleID.labelY = readS16();
+    d.TitleID.labelColorR = readU8();
+    d.TitleID.labelColorG = readU8();
+    d.TitleID.labelColorB = readU8();
+    d.TitleID.labelBlendR = readU8();
+    d.TitleID.labelBlendG = readU8();
+    d.TitleID.labelBlendB = readU8();
 
-    // Prefix
-    if (!readU8OrReturn(d.prefix.visible)) return;
-    if (!readS16OrReturn(d.prefix.y)) return;
-    if (!readS16OrReturn(d.prefix.x)) return;
-    if (!readU8OrReturn(d.prefix.font)) return;
-    if (!readU8OrReturn(d.prefix.trailingDash)) return;
-    if (!readU8OrReturn(d.prefix.colorR)) return;
-    if (!readU8OrReturn(d.prefix.colorG)) return;
-    if (!readU8OrReturn(d.prefix.colorB)) return;
-    if (!readU8OrReturn(d.prefix.gbaPrefixMode)) return;
-    if (!readU8OrReturn(d.prefix.ntrPrefixMode)) return;
-    if (!readU8OrReturn(d.prefix.twlPrefixMode)) return;
+    d.region.visible = readU8();
+    d.region.x = readS16();
+    d.region.y = readS16();
+    d.region.font = readU8();
+    d.region.trailingDash = readU8();
+    d.region.colorR = readU8();
+    d.region.colorG = readU8();
+    d.region.colorB = readU8();
+    d.region.blendR = readU8();
+    d.region.blendG = readU8();
+    d.region.blendB = readU8();
 
-    // Title ID
-    if (!readU8OrReturn(d.TitleID.visible)) return;
-    if (!readS16OrReturn(d.TitleID.y)) return;
-    if (!readS16OrReturn(d.TitleID.x)) return;
-    if (!readU8OrReturn(d.TitleID.font)) return;
-    if (!readU8OrReturn(d.TitleID.trailingDash)) return;
-    if (!readU8OrReturn(d.TitleID.colorR)) return;
-    if (!readU8OrReturn(d.TitleID.colorG)) return;
-    if (!readU8OrReturn(d.TitleID.colorB)) return;
-    if (!readU8OrReturn(d.TitleID.showLabelText)) return;
-    if (!readU8OrReturn(d.TitleID.labelFont)) return;
-    if (!readS16OrReturn(d.TitleID.labelY)) return;
-    if (!readS16OrReturn(d.TitleID.labelX)) return;
-    if (!readU8OrReturn(d.TitleID.labelColorR)) return;
-    if (!readU8OrReturn(d.TitleID.labelColorG)) return;
-    if (!readU8OrReturn(d.TitleID.labelColorB)) return;
+    readElement(d.crc);
+    readElement(d.version);
+    readNoFont(d.boxArt);
+    readNoFont(d.icon);
+    readElement(d.romNameRow1);
+    readElement(d.romNameRow2);
+    readElement(d.romNameRow3);
 
-    // Region
-    if (!readU8OrReturn(d.region.visible)) return;
-    if (!readS16OrReturn(d.region.y)) return;
-    if (!readS16OrReturn(d.region.x)) return;
-    if (!readU8OrReturn(d.region.font)) return;
-    if (!readU8OrReturn(d.region.trailingDash)) return;
-    if (!readU8OrReturn(d.region.colorR)) return;
-    if (!readU8OrReturn(d.region.colorG)) return;
-    if (!readU8OrReturn(d.region.colorB)) return;
+    d.fileName.visible = readU8();
+    d.fileName.x = readS16();
+    d.fileName.y = readS16();
+    d.fileName.font = readU8();
+    d.fileName.scroll = readU8();
+    d.fileName.scrollSpeed = readU8();
+    d.fileName.colorR = readU8();
+    d.fileName.colorG = readU8();
+    d.fileName.colorB = readU8();
+    d.fileName.blendR = readU8();
+    d.fileName.blendG = readU8();
+    d.fileName.blendB = readU8();
 
-    // CRC
-    if (!readU8OrReturn(d.crc.visible)) return;
-    if (!readS16OrReturn(d.crc.y)) return;
-    if (!readS16OrReturn(d.crc.x)) return;
-    if (!readU8OrReturn(d.crc.font)) return;
-    if (!readU8OrReturn(d.crc.colorR)) return;
-    if (!readU8OrReturn(d.crc.colorG)) return;
-    if (!readU8OrReturn(d.crc.colorB)) return;
+    d.themeVisuals.topIconBlendR = readU8();
+    d.themeVisuals.topIconBlendG = readU8();
+    d.themeVisuals.topIconBlendB = readU8();
+    d.themeVisuals.gridIconBlendR = readU8();
+    d.themeVisuals.gridIconBlendG = readU8();
+    d.themeVisuals.gridIconBlendB = readU8();
+    d.themeVisuals.bannerListIconBlendR = readU8();
+    d.themeVisuals.bannerListIconBlendG = readU8();
+    d.themeVisuals.bannerListIconBlendB = readU8();
+    d.themeVisuals.bannerListTextLine0ColorR = readU8();
+    d.themeVisuals.bannerListTextLine0ColorG = readU8();
+    d.themeVisuals.bannerListTextLine0ColorB = readU8();
+    d.themeVisuals.bannerListTextLine1ColorR = readU8();
+    d.themeVisuals.bannerListTextLine1ColorG = readU8();
+    d.themeVisuals.bannerListTextLine1ColorB = readU8();
+    d.themeVisuals.bannerListTextLine2ColorR = readU8();
+    d.themeVisuals.bannerListTextLine2ColorG = readU8();
+    d.themeVisuals.bannerListTextLine2ColorB = readU8();
 
-    // Version
-    if (!readU8OrReturn(d.version.visible)) return;
-    if (!readS16OrReturn(d.version.y)) return;
-    if (!readS16OrReturn(d.version.x)) return;
-    if (!readU8OrReturn(d.version.font)) return;
-    if (!readU8OrReturn(d.version.colorR)) return;
-    if (!readU8OrReturn(d.version.colorG)) return;
-    if (!readU8OrReturn(d.version.colorB)) return;
-
-    // Box Art
-    if (!readU8OrReturn(d.boxArt.visible)) return;
-    if (!readS16OrReturn(d.boxArt.y)) return;
-    if (!readS16OrReturn(d.boxArt.x)) return;
-
-    // Icon
-    if (!readU8OrReturn(d.icon.visible)) return;
-    if (!readS16OrReturn(d.icon.y)) return;
-    if (!readS16OrReturn(d.icon.x)) return;
-
-    // ROM Name Row 1
-    if (!readU8OrReturn(d.romNameRow1.visible)) return;
-    if (!readS16OrReturn(d.romNameRow1.y)) return;
-    if (!readS16OrReturn(d.romNameRow1.x)) return;
-    if (!readU8OrReturn(d.romNameRow1.font)) return;
-    if (!readU8OrReturn(d.romNameRow1.colorR)) return;
-    if (!readU8OrReturn(d.romNameRow1.colorG)) return;
-    if (!readU8OrReturn(d.romNameRow1.colorB)) return;
-
-    // ROM Name Row 2
-    if (!readU8OrReturn(d.romNameRow2.visible)) return;
-    if (!readS16OrReturn(d.romNameRow2.y)) return;
-    if (!readS16OrReturn(d.romNameRow2.x)) return;
-    if (!readU8OrReturn(d.romNameRow2.font)) return;
-    if (!readU8OrReturn(d.romNameRow2.colorR)) return;
-    if (!readU8OrReturn(d.romNameRow2.colorG)) return;
-    if (!readU8OrReturn(d.romNameRow2.colorB)) return;
-
-    // ROM Name Row 3
-    if (!readU8OrReturn(d.romNameRow3.visible)) return;
-    if (!readS16OrReturn(d.romNameRow3.y)) return;
-    if (!readS16OrReturn(d.romNameRow3.x)) return;
-    if (!readU8OrReturn(d.romNameRow3.font)) return;
-    if (!readU8OrReturn(d.romNameRow3.colorR)) return;
-    if (!readU8OrReturn(d.romNameRow3.colorG)) return;
-    if (!readU8OrReturn(d.romNameRow3.colorB)) return;
-
-    // File Name
-    if (!readU8OrReturn(d.fileName.visible)) return;
-    if (!readS16OrReturn(d.fileName.y)) return;
-    if (!readS16OrReturn(d.fileName.x)) return;
-    if (!readU8OrReturn(d.fileName.font)) return;
-    if (!readU8OrReturn(d.fileName.scroll)) return;
-    if (!readU8OrReturn(d.fileName.scrollSpeed)) return;
-    if (!readU8OrReturn(d.fileName.colorR)) return;
-    if (!readU8OrReturn(d.fileName.colorG)) return;
-    if (!readU8OrReturn(d.fileName.colorB)) return;
-
-    // Sanitize values
-    d.dateTime1.format    %= LAYOUT_FORMAT_COUNT;
+    d.dateTime1.visible = d.dateTime1.visible ? 1u : 0u;
+    d.dateTime2.visible = d.dateTime2.visible ? 1u : 0u;
+    d.username.visible = d.username.visible ? 1u : 0u;
+    d.gameTitle.visible = d.gameTitle.visible ? 1u : 0u;
+    d.prefix.visible = d.prefix.visible ? 1u : 0u;
+    d.TitleID.visible = d.TitleID.visible ? 1u : 0u;
+    d.region.visible = d.region.visible ? 1u : 0u;
+    d.crc.visible = d.crc.visible ? 1u : 0u;
+    d.version.visible = d.version.visible ? 1u : 0u;
+    d.boxArt.visible = d.boxArt.visible ? 1u : 0u;
+    d.icon.visible = d.icon.visible ? 1u : 0u;
+    d.romNameRow1.visible = d.romNameRow1.visible ? 1u : 0u;
+    d.romNameRow2.visible = d.romNameRow2.visible ? 1u : 0u;
+    d.romNameRow3.visible = d.romNameRow3.visible ? 1u : 0u;
+    d.fileName.visible = d.fileName.visible ? 1u : 0u;
+    d.dateTime1.format %= LAYOUT_FORMAT_COUNT;
     d.dateTime1.separator %= LAYOUT_SEP_COUNT;
-    d.dateTime1.font      %= LAYOUT_FONT_COUNT;
-    d.dateTime2.format    %= LAYOUT_FORMAT_COUNT;
+    d.dateTime1.font %= LAYOUT_FONT_COUNT;
+    d.dateTime2.format %= LAYOUT_FORMAT_COUNT;
     d.dateTime2.separator %= LAYOUT_SEP_COUNT;
-    d.dateTime2.font      %= LAYOUT_FONT_COUNT;
+    d.dateTime2.font %= LAYOUT_FONT_COUNT;
     d.username.font %= LAYOUT_FONT_COUNT;
-    d.gameTitle.font      %= LAYOUT_FONT_COUNT;
+    d.gameTitle.font %= LAYOUT_FONT_COUNT;
     d.prefix.font %= LAYOUT_FONT_COUNT;
-    d.TitleID.font %= LAYOUT_FONT_COUNT;
-    d.region.font %= LAYOUT_FONT_COUNT;
-    d.crc.font            %= LAYOUT_FONT_COUNT;
-    d.version.font %= LAYOUT_FONT_COUNT;
     d.prefix.trailingDash = d.prefix.trailingDash ? 1u : 0u;
-    d.TitleID.trailingDash = d.TitleID.trailingDash ? 1u : 0u;
-    d.region.trailingDash = d.region.trailingDash ? 1u : 0u;
     d.prefix.gbaPrefixMode %= LAYOUT_PREFIX_GBA_COUNT;
     d.prefix.ntrPrefixMode %= LAYOUT_PREFIX_NTR_COUNT;
     d.prefix.twlPrefixMode %= LAYOUT_PREFIX_TWL_COUNT;
+    d.TitleID.font %= LAYOUT_FONT_COUNT;
+    d.TitleID.trailingDash = d.TitleID.trailingDash ? 1u : 0u;
     d.TitleID.showLabelText = d.TitleID.showLabelText ? 1u : 0u;
     d.TitleID.labelFont %= LAYOUT_FONT_COUNT;
     if (d.TitleID.labelX < -30) d.TitleID.labelX = -30;
     if (d.TitleID.labelX > 260) d.TitleID.labelX = 260;
     if (d.TitleID.labelY < -20) d.TitleID.labelY = -20;
     if (d.TitleID.labelY > 200) d.TitleID.labelY = 200;
-
-    d.romNameRow1.font    %= LAYOUT_FONT_COUNT;
-    d.romNameRow2.font    %= LAYOUT_FONT_COUNT;
-    d.romNameRow3.font    %= LAYOUT_FONT_COUNT;
-    d.fileName.font       %= LAYOUT_FONT_COUNT;
+    d.region.font %= LAYOUT_FONT_COUNT;
+    d.region.trailingDash = d.region.trailingDash ? 1u : 0u;
+    d.crc.font %= LAYOUT_FONT_COUNT;
+    d.version.font %= LAYOUT_FONT_COUNT;
+    d.romNameRow1.font %= LAYOUT_FONT_COUNT;
+    d.romNameRow2.font %= LAYOUT_FONT_COUNT;
+    d.romNameRow3.font %= LAYOUT_FONT_COUNT;
+    d.fileName.font %= LAYOUT_FONT_COUNT;
+    d.fileName.scroll = d.fileName.scroll ? 1u : 0u;
     if (d.fileName.scrollSpeed < 1) d.fileName.scrollSpeed = 1;
     if (d.fileName.scrollSpeed > 20) d.fileName.scrollSpeed = 20;
 }
@@ -488,20 +621,15 @@ bool LayoutService::LoadSlot(u32 slot)
         return false;
 
     u32 fileSize = file->GetSize();
-    if (fileSize < (LAYOUT_HEADER_SIZE))
+    if (fileSize != LAYOUT_FILE_SIZE)
         return false;
-
-    u32 dataSize = fileSize - LAYOUT_HEADER_SIZE;
-    if (dataSize > LAYOUT_MAX_DATA_SIZE)
-        dataSize = LAYOUT_MAX_DATA_SIZE;
 
     u8 buf[LAYOUT_FILE_SIZE] = { 0 };
     u32 bytesRead = 0;
-    if (file->Read(buf, LAYOUT_HEADER_SIZE + dataSize, bytesRead) != FR_OK
-        || bytesRead < (LAYOUT_HEADER_SIZE))
+    if (file->Read(buf, LAYOUT_FILE_SIZE, bytesRead) != FR_OK
+        || bytesRead != LAYOUT_FILE_SIZE)
         return false;
 
-    // Verify magic
     if (buf[0] != 'L' || buf[1] != 'Y' || buf[2] != 'O' || buf[3] != 'T')
         return false;
 
@@ -509,7 +637,8 @@ bool LayoutService::LoadSlot(u32 slot)
         return false;
 
     _currentLayout = LayoutData_Default();
-    UnpackLayoutData(buf + LAYOUT_HEADER_SIZE, dataSize, _currentLayout);
+    UnpackLayoutData(buf + LAYOUT_HEADER_SIZE, _currentLayout);
+    _activeLayoutSource = ActiveLayoutSource::Slot;
     return true;
 }
 
@@ -566,6 +695,7 @@ void LayoutService::Initialize(u32 slotIndex)
     {
         _currentLayout = LayoutData_Default();
         SaveSlot(_currentSlot, _currentLayout);
+        _activeLayoutSource = ActiveLayoutSource::Slot;
     }
 }
 
@@ -574,7 +704,7 @@ void LayoutService::SetCurrentSlot(u32 slot)
     if (slot < 1) slot = 1;
     if (slot > LAYOUT_MAX_SLOTS) slot = LAYOUT_MAX_SLOTS;
     _currentSlot = slot;
-    _usingThemeLayout = false;
+    _activeLayoutSource = ActiveLayoutSource::Slot;
 
     if (!LoadSlot(_currentSlot))
     {
@@ -604,7 +734,55 @@ void LayoutService::ResetCurrentSlot()
 void LayoutService::ReloadCurrentSlot()
 {
     if (!LoadSlot(_currentSlot))
+    {
         _currentLayout = LayoutData_Default();
+        _activeLayoutSource = ActiveLayoutSource::Slot;
+    }
+}
+
+bool LayoutService::ThemeLayoutFileExists(const char* themeName) const
+{
+    if (!themeName || themeName[0] == '\0')
+        return false;
+
+    char path[128];
+    mini_snprintf(path, sizeof(path), LAYOUT_THEME_FILE_FMT, themeName);
+
+    FILINFO fileInfo;
+    return f_stat(path, &fileInfo) == FR_OK && (fileInfo.fattrib & AM_DIR) == 0;
+}
+
+bool LayoutService::BuildThemeDefaults(const char* themeName, LayoutData& outLayout) const
+{
+    if (!themeName || themeName[0] == '\0')
+    {
+        LOG_DEBUG("BuildThemeDefaults: no theme name provided\n");
+        return false;
+    }
+
+    outLayout = LayoutData_Default();
+
+    DynamicJsonDocument json(LAYOUT_THEME_JSON_RESERVED_SIZE);
+    if (ReadJsonThemeFile(themeName, json))
+    {
+        ApplyThemeJsonLayout(json, outLayout);
+        LOG_DEBUG("BuildThemeDefaults: loaded theme.json defaults for '%s'\n", themeName);
+    }
+    else
+    {
+        LOG_DEBUG("BuildThemeDefaults: using built-in defaults for '%s'\n", themeName);
+    }
+
+    return true;
+}
+
+bool LayoutService::LoadThemeDefaults(const char* themeName)
+{
+    if (!BuildThemeDefaults(themeName, _currentLayout))
+        return false;
+
+    _activeLayoutSource = ActiveLayoutSource::ThemeJson;
+    return true;
 }
 
 bool LayoutService::LoadThemeLayout(const char* themeName)
@@ -626,20 +804,16 @@ bool LayoutService::LoadThemeLayout(const char* themeName)
     }
 
     u32 fileSize = file->GetSize();
-    if (fileSize < LAYOUT_HEADER_SIZE)
+    if (fileSize != LAYOUT_FILE_SIZE)
     {
-        LOG_DEBUG("LoadThemeLayout: '%s' too small (%u bytes)\n", path, fileSize);
+        LOG_DEBUG("LoadThemeLayout: '%s' has invalid size (%u bytes)\n", path, fileSize);
         return false;
     }
 
-    u32 dataSize = fileSize - LAYOUT_HEADER_SIZE;
-    if (dataSize > LAYOUT_MAX_DATA_SIZE)
-        dataSize = LAYOUT_MAX_DATA_SIZE;
-
     u8 buf[LAYOUT_FILE_SIZE] = { 0 };
     u32 bytesRead = 0;
-    if (file->Read(buf, LAYOUT_HEADER_SIZE + dataSize, bytesRead) != FR_OK
-        || bytesRead < LAYOUT_HEADER_SIZE)
+    if (file->Read(buf, LAYOUT_FILE_SIZE, bytesRead) != FR_OK
+        || bytesRead != LAYOUT_FILE_SIZE)
     {
         LOG_DEBUG("LoadThemeLayout: read error for '%s'\n", path);
         return false;
@@ -658,9 +832,9 @@ bool LayoutService::LoadThemeLayout(const char* themeName)
     }
 
     _currentLayout = LayoutData_Default();
-    UnpackLayoutData(buf + LAYOUT_HEADER_SIZE, dataSize, _currentLayout);
-    _usingThemeLayout = true;
-    LOG_DEBUG("LoadThemeLayout: loaded theme layout from '%s' (%u data bytes)\n", path, dataSize);
+    UnpackLayoutData(buf + LAYOUT_HEADER_SIZE, _currentLayout);
+    _activeLayoutSource = ActiveLayoutSource::ThemeBin;
+    LOG_DEBUG("LoadThemeLayout: loaded theme layout from '%s'\n", path);
     return true;
 }
 
@@ -695,7 +869,109 @@ bool LayoutService::SaveThemeLayout(const char* themeName)
         return false;
     }
 
-    _usingThemeLayout = true;
+    _activeLayoutSource = ActiveLayoutSource::ThemeBin;
     LOG_DEBUG("SaveThemeLayout: saved theme layout to '%s'\n", path);
+    return true;
+}
+
+bool LayoutService::SaveThemeJsonLayout(const char* themeName) const
+{
+    if (!themeName || themeName[0] == '\0')
+    {
+        LOG_DEBUG("SaveThemeJsonLayout: no theme name provided\n");
+        return false;
+    }
+
+    char path[128];
+    mini_snprintf(path, sizeof(path), LAYOUT_THEME_JSON_FILE_FMT, themeName);
+
+    DynamicJsonDocument json(LAYOUT_THEME_JSON_RESERVED_SIZE);
+    FILINFO fileInfo;
+    const bool jsonExists = f_stat(path, &fileInfo) == FR_OK && (fileInfo.fattrib & AM_DIR) == 0;
+    if (jsonExists && !ReadJsonThemeFile(themeName, json))
+    {
+        LOG_DEBUG("SaveThemeJsonLayout: failed to parse theme.json for '%s', rebuilding json-backed values\n", themeName);
+        json.to<JsonObject>();
+    }
+    else if (!jsonExists)
+    {
+        json.to<JsonObject>();
+    }
+
+    const LayoutData& d = _currentLayout;
+
+    auto writeTopText = [&](const char* key, const LayoutElement& element)
+    {
+        JsonObject info = json[key].to<JsonObject>();
+        WriteJsonPosition(info, KEY_ELEMENT_POSITION, element.x, element.y);
+        WriteJsonColor(info, KEY_ELEMENT_TEXT_COLOR, element.colorR, element.colorG, element.colorB);
+        WriteJsonColor(info, KEY_ELEMENT_BLEND_COLOR, element.blendR, element.blendG, element.blendB);
+    };
+
+    JsonObject topCover = json[KEY_TOP_COVER].to<JsonObject>();
+    WriteJsonPosition(topCover, KEY_ELEMENT_POSITION, d.boxArt.x, d.boxArt.y);
+
+    JsonObject topIcon = json[KEY_TOP_ICON].to<JsonObject>();
+    WriteJsonPosition(topIcon, KEY_ELEMENT_POSITION, d.icon.x, d.icon.y);
+    WriteJsonColor(topIcon, KEY_ELEMENT_BLEND_COLOR,
+        d.themeVisuals.topIconBlendR, d.themeVisuals.topIconBlendG, d.themeVisuals.topIconBlendB);
+
+    writeTopText(KEY_TOP_BANNER_TEXT_LINE_0, d.romNameRow1);
+    writeTopText(KEY_TOP_BANNER_TEXT_LINE_1, d.romNameRow2);
+    writeTopText(KEY_TOP_BANNER_TEXT_LINE_2, d.romNameRow3);
+
+    JsonObject topFileName = json[KEY_TOP_FILE_NAME_TEXT].to<JsonObject>();
+    WriteJsonPosition(topFileName, KEY_ELEMENT_POSITION, d.fileName.x, d.fileName.y);
+    WriteJsonColor(topFileName, KEY_ELEMENT_TEXT_COLOR, d.fileName.colorR, d.fileName.colorG, d.fileName.colorB);
+    WriteJsonColor(topFileName, KEY_ELEMENT_BLEND_COLOR, d.fileName.blendR, d.fileName.blendG, d.fileName.blendB);
+
+    JsonObject gridIcon = json[KEY_GRID_ICON].to<JsonObject>();
+    WriteJsonColor(gridIcon, KEY_ELEMENT_BLEND_COLOR,
+        d.themeVisuals.gridIconBlendR, d.themeVisuals.gridIconBlendG, d.themeVisuals.gridIconBlendB);
+
+    JsonObject bannerListIcon = json[KEY_BANNER_LIST_ICON].to<JsonObject>();
+    WriteJsonColor(bannerListIcon, KEY_ELEMENT_BLEND_COLOR,
+        d.themeVisuals.bannerListIconBlendR, d.themeVisuals.bannerListIconBlendG, d.themeVisuals.bannerListIconBlendB);
+
+    JsonObject bannerListText0 = json[KEY_BANNER_LIST_TEXT_LINE_0].to<JsonObject>();
+    WriteJsonColor(bannerListText0, KEY_ELEMENT_TEXT_COLOR,
+        d.themeVisuals.bannerListTextLine0ColorR,
+        d.themeVisuals.bannerListTextLine0ColorG,
+        d.themeVisuals.bannerListTextLine0ColorB);
+
+    JsonObject bannerListText1 = json[KEY_BANNER_LIST_TEXT_LINE_1].to<JsonObject>();
+    WriteJsonColor(bannerListText1, KEY_ELEMENT_TEXT_COLOR,
+        d.themeVisuals.bannerListTextLine1ColorR,
+        d.themeVisuals.bannerListTextLine1ColorG,
+        d.themeVisuals.bannerListTextLine1ColorB);
+
+    JsonObject bannerListText2 = json[KEY_BANNER_LIST_TEXT_LINE_2].to<JsonObject>();
+    WriteJsonColor(bannerListText2, KEY_ELEMENT_TEXT_COLOR,
+        d.themeVisuals.bannerListTextLine2ColorR,
+        d.themeVisuals.bannerListTextLine2ColorG,
+        d.themeVisuals.bannerListTextLine2ColorB);
+
+    u32 outputSize = measureJsonPretty(json);
+    if (outputSize == 0)
+        return false;
+
+    std::unique_ptr<u8[]> output(new(cache_align) u8[outputSize]);
+    serializeJsonPretty(json, output.get(), outputSize);
+
+    const auto file = std::make_unique<File>();
+    if (file->Open(path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+    {
+        LOG_DEBUG("SaveThemeJsonLayout: failed to open '%s' for writing\n", path);
+        return false;
+    }
+
+    u32 bytesWritten = 0;
+    if (file->Write(output.get(), outputSize, bytesWritten) != FR_OK || bytesWritten != outputSize)
+    {
+        LOG_DEBUG("SaveThemeJsonLayout: write error for '%s'\n", path);
+        return false;
+    }
+
+    LOG_DEBUG("SaveThemeJsonLayout: saved theme.json layout values for '%s'\n", themeName);
     return true;
 }

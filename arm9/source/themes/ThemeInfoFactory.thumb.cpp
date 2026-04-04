@@ -9,7 +9,7 @@
 
 #pragma GCC optimize("Os")
 
-#define JSON_RESERVED_SIZE  2048
+#define JSON_RESERVED_SIZE  4096
 
 #define KEY_TYPE            "type"
 #define KEY_NAME            "name"

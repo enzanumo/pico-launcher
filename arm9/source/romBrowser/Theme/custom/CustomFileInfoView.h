@@ -32,8 +32,6 @@ private:
     Label2DView _thirdLine;
     Label2DView _filenameLabelView;
     const IFontRepository* _fontRepository;
-    Rgb<8, 8, 8> _backgroundColor;
-    Rgb<8, 8, 8> _textColor;
 
     char16_t _baseFileName[256] = { 0 };
     char16_t _fileNameScroller[320] = { 0 };

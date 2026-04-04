@@ -5,6 +5,7 @@
 #include "gui/OamBuilder.h"
 #include "gui/IVramManager.h"
 #include "gui/GraphicsContext.h"
+#include "services/Layout/LayoutService.h"
 #include "CustomIconGridItemView.h"
 
 #define X_OFFSET    (-2)
@@ -12,6 +13,8 @@
 #define Z_OFFSET    (-5)
 #define WIDTH       48
 #define HEIGHT      48
+
+static const LayoutData sFallbackLayoutData = LayoutData_Default();
 
 void CustomIconGridItemView::Draw(GraphicsContext& graphicsContext)
 {
@@ -48,7 +51,11 @@ void CustomIconGridItemView::Draw(GraphicsContext& graphicsContext)
 
     if (_icon)
     {
+        const LayoutData& layout = _layoutService ? _layoutService->GetCurrentLayout() : sFallbackLayoutData;
         _icon->SetPosition(6 + _position.x, 6 + _position.y);
-        _icon->Draw(graphicsContext, Rgb<8, 8, 8>(200, 200, 200));
+        _icon->Draw(graphicsContext, Rgb<8, 8, 8>(
+            layout.themeVisuals.gridIconBlendR,
+            layout.themeVisuals.gridIconBlendG,
+            layout.themeVisuals.gridIconBlendB));
     }
 }

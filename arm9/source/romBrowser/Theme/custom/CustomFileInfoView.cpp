@@ -18,7 +18,6 @@ CustomFileInfoView::CustomFileInfoView(const IFontRepository* fontRepository)
     , _thirdLine(176, 16, 50, fontRepository->GetFont(FontType::Regular10))
     , _filenameLabelView(220, 16, 200, fontRepository->GetFont(FontType::Medium7_5))
     , _fontRepository(fontRepository)
-    , _backgroundColor(200, 200, 200), _textColor(30, 30, 30)
 {
     AddChildTail(&_firstLine);
     AddChildTail(&_secondLine);
@@ -200,19 +199,25 @@ void CustomFileInfoView::Draw(GraphicsContext& graphicsContext)
     Rgb<8, 8, 8> textColor2(cfg.romNameRow2ColorR, cfg.romNameRow2ColorG, cfg.romNameRow2ColorB);
     Rgb<8, 8, 8> textColor3(cfg.romNameRow3ColorR, cfg.romNameRow3ColorG, cfg.romNameRow3ColorB);
     Rgb<8, 8, 8> fileNameColor(cfg.fileNameColorR, cfg.fileNameColorG, cfg.fileNameColorB);
-    _firstLine.SetBackgroundColor(_backgroundColor);
+    Rgb<8, 8, 8> blend1(cfg.romNameRow1BlendR, cfg.romNameRow1BlendG, cfg.romNameRow1BlendB);
+    Rgb<8, 8, 8> blend2(cfg.romNameRow2BlendR, cfg.romNameRow2BlendG, cfg.romNameRow2BlendB);
+    Rgb<8, 8, 8> blend3(cfg.romNameRow3BlendR, cfg.romNameRow3BlendG, cfg.romNameRow3BlendB);
+    Rgb<8, 8, 8> fileNameBlend(cfg.fileNameBlendR, cfg.fileNameBlendG, cfg.fileNameBlendB);
+    Rgb<8, 8, 8> iconBlend(cfg.iconBlendR, cfg.iconBlendG, cfg.iconBlendB);
+
+    _firstLine.SetBackgroundColor(blend1);
     _firstLine.SetForegroundColor(textColor1);
-    _secondLine.SetBackgroundColor(_backgroundColor);
+    _secondLine.SetBackgroundColor(blend2);
     _secondLine.SetForegroundColor(textColor2);
-    _thirdLine.SetBackgroundColor(_backgroundColor);
+    _thirdLine.SetBackgroundColor(blend3);
     _thirdLine.SetForegroundColor(textColor3);
-    _filenameLabelView.SetBackgroundColor(_backgroundColor);
+    _filenameLabelView.SetBackgroundColor(fileNameBlend);
     _filenameLabelView.SetForegroundColor(fileNameColor);
 
     BannerView::Draw(graphicsContext);
 
     if (_icon && GetLayoutConfig().iconVisible)
     {
-        _icon->Draw(graphicsContext, _backgroundColor);
+        _icon->Draw(graphicsContext, iconBlend);
     }
 }

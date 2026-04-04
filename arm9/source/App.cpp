@@ -318,11 +318,18 @@ void App::Run()
     StoreVramState(_vramStateBeforeThemeLoad);
     LoadTheme();
 
-    // If the loaded theme contains a valid layout.bin, use it
+    // Theme-specific layout has priority. Otherwise load the theme defaults from theme.json
+    // and fall back to the built-in layout defaults when the JSON does not provide them.
     if (_layoutService.LoadThemeLayout(_effectiveThemeName.GetString()))
     {
         LOG_DEBUG("Using theme layout from theme '%s'\n", _effectiveThemeName.GetString());
     }
+    else if (_layoutService.LoadThemeDefaults(_effectiveThemeName.GetString()))
+    {
+        LOG_DEBUG("Using theme.json/default layout for theme '%s'\n", _effectiveThemeName.GetString());
+    }
+
+    _theme->GetRomBrowserViewFactory()->SetLayoutService(&_layoutService);
 
     _ioTaskQueue.StartThread(1, _ioTaskThreadStack, sizeof(_ioTaskThreadStack));
     _bgTaskQueue.StartThread(2, _bgTaskThreadStack, sizeof(_bgTaskThreadStack));

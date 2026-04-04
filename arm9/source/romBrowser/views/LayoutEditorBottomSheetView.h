@@ -76,6 +76,12 @@ private:
     Label2DView _itemValue8;
     Label2DView _scrollHintLabel;
     MaterialColorScheme _originalMaterialColorScheme;
+    LayoutData _jsonBaselineLayout {};
+    bool       _jsonBaselineCaptured = false;
+    int        _jsonBaselineThemeColorR = 0;
+    int        _jsonBaselineThemeColorG = 0;
+    int        _jsonBaselineThemeColorB = 0;
+    bool       _jsonBaselineDarkMode = false;
 
     static constexpr int kFocusSlot       = 0;
     static constexpr int kFocusSave       = 1;
@@ -131,7 +137,6 @@ private:
     const char* GetItemName(int subMenu, int itemIdx) const;
     void        GetItemValueText(int subMenu, int itemIdx, char* buf, u32 bufLen) const;
     bool        IsNonFocusableItem(int subMenu, int itemIdx) const;
-    int         GetNextFocusableItem(int subMenu, int itemIdx, int dir) const;
     int         GetChildIndentX(int subMenu, int itemIdx) const;
     void        ChangeItemValue(int subMenu, int itemIdx, int delta);
     bool        GetChoiceListForCurrentFocus(ChoiceKind& kind, int& count, int& selectedValue) const;
@@ -142,9 +147,17 @@ private:
     void        ConfirmChoice();
 
     bool        HasTheme() const { return _appliedThemeName.GetString()[0] != '\0'; }
-    int         GetSlotGridTotalRows() const { return HasTheme() ? kSlotGridRows + 1 : kSlotGridRows; }
-    bool        IsSlotGridThemeRow(int row) const { return HasTheme() && row == kSlotGridRows; }
+    bool        IsJsonEditingMode() const { return HasTheme() && _layoutService->IsUsingThemeJsonLayout(); }
+    int         GetSlotGridTotalRows() const { return HasTheme() ? kSlotGridRows + 2 : kSlotGridRows; }
+    bool        IsSlotGridThemeBinRow(int row) const { return HasTheme() && row == kSlotGridRows; }
+    bool        IsSlotGridThemeJsonRow(int row) const { return HasTheme() && row == (kSlotGridRows + 1); }
+    bool        IsSlotGridSingleColumnRow(int row) const { return IsSlotGridThemeBinRow(row) || IsSlotGridThemeJsonRow(row); }
     void        InitSlotGridFromCurrent() const;
+    int         GetVisibleSubMenuAt(int visibleIndex) const;
+    int         GetVisibleSubMenuIndex(int uiSubMenu) const;
+    void        ClampCurrentSubMenu();
+    void        CaptureJsonBaseline();
+    void        ApplyLivePreviewAfterEdit(int subMenu);
 
     void        EnsureItemFocusVisible();
     void        EnsureThemeColorLoaded() const;

@@ -13,6 +13,9 @@ public:
         bool iconVisible = true;
         int iconX = 24;
         int iconY = 128;
+        u8 iconBlendR = 200;
+        u8 iconBlendG = 200;
+        u8 iconBlendB = 200;
 
         bool romNameRow1Visible = true;
         int romNameRow1X = 70;
@@ -21,6 +24,9 @@ public:
         u8 romNameRow1ColorR = 0;
         u8 romNameRow1ColorG = 0;
         u8 romNameRow1ColorB = 0;
+        u8 romNameRow1BlendR = 200;
+        u8 romNameRow1BlendG = 200;
+        u8 romNameRow1BlendB = 200;
 
         bool romNameRow2Visible = true;
         int romNameRow2X = 70;
@@ -29,6 +35,9 @@ public:
         u8 romNameRow2ColorR = 0;
         u8 romNameRow2ColorG = 0;
         u8 romNameRow2ColorB = 0;
+        u8 romNameRow2BlendR = 200;
+        u8 romNameRow2BlendG = 200;
+        u8 romNameRow2BlendB = 200;
 
         bool romNameRow3Visible = true;
         int romNameRow3X = 70;
@@ -37,6 +46,9 @@ public:
         u8 romNameRow3ColorR = 0;
         u8 romNameRow3ColorG = 0;
         u8 romNameRow3ColorB = 0;
+        u8 romNameRow3BlendR = 200;
+        u8 romNameRow3BlendG = 200;
+        u8 romNameRow3BlendB = 200;
 
         bool fileNameVisible = true;
         int fileNameX = 18;
@@ -45,6 +57,9 @@ public:
         u8 fileNameColorR = 0;
         u8 fileNameColorG = 0;
         u8 fileNameColorB = 0;
+        u8 fileNameBlendR = 200;
+        u8 fileNameBlendG = 200;
+        u8 fileNameBlendB = 200;
         bool fileNameScrollEnabled = true;
         u8 fileNameScrollSpeed = 3;
     };
