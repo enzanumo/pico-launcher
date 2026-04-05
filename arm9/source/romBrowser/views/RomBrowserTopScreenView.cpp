@@ -851,9 +851,27 @@ void RomBrowserTopScreenView::Update()
     }
 
     int selectedItem = _viewModel->GetSelectedItem();
+    auto& fileInfoManager = _viewModel->GetFileInfoManager();
+    auto tryRefreshSelectedCover = [&]()
+    {
+        if (selectedItem < 0 || selectedItem >= (int)fileInfoManager.GetItemCount())
+        {
+            return false;
+        }
+
+        auto cover = fileInfoManager.GetFileCover(selectedItem);
+        if (!cover.IsValid())
+        {
+            return false;
+        }
+
+        _selectedFileCover = std::move(cover);
+        _coverGraphicsUploaded = false;
+        return true;
+    };
+
     if (selectedItem != _lastSelectedItem)
     {
-        auto& fileInfoManager = _viewModel->GetFileInfoManager();
         _lastSelectedItem = selectedItem;
 
         if (selectedItem < 0 || selectedItem >= (int)fileInfoManager.GetItemCount())
@@ -896,13 +914,15 @@ void RomBrowserTopScreenView::Update()
             _fileInfoView->SetFileNameAsync(_viewModel->GetBgTaskQueue(), item.GetFileName(), fileNameAsTitle);
             RefreshSelectedRomMetadata(internalFileInfo);
 
-            auto cover = fileInfoManager.GetFileCover(selectedItem);
-            if (cover.IsValid())
-            {
-                _selectedFileCover = std::move(cover);
-                _coverGraphicsUploaded = false;
-            }
+            _selectedFileCover.Reset();
+            _coverGraphicsUploaded = false;
+            tryRefreshSelectedCover();
         }
+    }
+
+    if (!_selectedFileCover.IsValid())
+    {
+        tryRefreshSelectedCover();
     }
 
     UpdateDateTimeLabels(false);
