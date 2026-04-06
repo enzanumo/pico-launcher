@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include "core/SharedPtr.h"
+#include "romBrowser/viewModels/RomBrowserItemViewModel.h"
 #include "gui/views/View.h"
 #include "../FileType/FileCover.h"
 #include "gui/VBlankTextureLoader.h"
@@ -19,6 +20,8 @@ public:
     }
 
     void InitVram(const VramContext& vramContext) override;
+    void Update() override;
+    bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;
 
     void Draw(GraphicsContext& graphicsContext) override;
 
@@ -47,7 +50,18 @@ public:
 
     void UploadCoverGraphics();
 
+    void SetViewModel(std::unique_ptr<RomBrowserItemViewModel> viewModel)
+    {
+        _viewModel = std::move(viewModel);
+    }
+
+    RomBrowserItemViewModel* GetViewModel() const
+    {
+        return _viewModel.get();
+    }
+
 private:
+    std::unique_ptr<RomBrowserItemViewModel> _viewModel;
     VBlankTextureLoader* _vblankTextureLoader;
     SharedPtr<FileCover> _cover;
     VBlankTextureLoadRequest _textureLoadRequest;

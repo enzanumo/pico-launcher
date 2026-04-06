@@ -65,6 +65,9 @@ protected:
     void UpdateButtonPositionsVertical();
     int FindButtonIndex(const View* view) const;
     int FindFirstVisibleButtonIndex() const;
+    Rectangle GetButtonTouchBounds(int buttonIndex) const;
+    int FindButtonAtPoint(const Point& point) const;
+    void FocusAndActivateButton(int buttonIndex, FocusManager& focusManager);
 
     AppBarView(int x, int y, Orientation orientation,
         int startButtonCount, int endButtonCount, const MaterialColorScheme* materialColorScheme);

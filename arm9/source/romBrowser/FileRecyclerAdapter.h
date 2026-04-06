@@ -6,6 +6,7 @@ class FileInfoManager;
 class IVramManager;
 class InternalFileInfo;
 class IThemeFileIconFactory;
+class IRomBrowserController;
 class VramContext;
 
 class FileRecyclerAdapter : public RecyclerAdapter
@@ -26,12 +27,16 @@ protected:
     TaskQueueBase* _taskQueue;
     u32 _iconFrameCounter;
     const IThemeFileIconFactory* _themeFileIconFactory;
+    IRomBrowserController* _romBrowserController;
 
     FileRecyclerAdapter(FileInfoManager* fileInfoManager, TaskQueueBase* taskQueue,
-        const IThemeFileIconFactory* themeFileIconFactory)
+        const IThemeFileIconFactory* themeFileIconFactory, IRomBrowserController* romBrowserController)
         : _fileInfoManager(fileInfoManager), _taskQueue(taskQueue)
-        , _iconFrameCounter(0), _themeFileIconFactory(themeFileIconFactory) { }
+        , _iconFrameCounter(0), _themeFileIconFactory(themeFileIconFactory)
+        , _romBrowserController(romBrowserController) { }
 
-    virtual TaskResult<void> BindView(View* view, int index,
+    QueueTask<void> EnqueueBindView(View* view, int index, u32 generation) const;
+
+    virtual TaskResult<void> BindView(View* view, int index, u32 generation,
         const InternalFileInfo* internalFileInfo, const vu8& cancelRequested) const = 0;
 };

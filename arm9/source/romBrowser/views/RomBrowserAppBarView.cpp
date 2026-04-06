@@ -282,8 +282,7 @@ bool RomBrowserAppBarView::HandleTouch(const TouchEvent& event, FocusManager& fo
 
     if (inBounds || startedInBounds)
     {
-        _appBarView->HandleTouch(event, focusManager);
-        return true;
+        return _appBarView->HandleTouch(event, focusManager);
     }
     return false;
 }

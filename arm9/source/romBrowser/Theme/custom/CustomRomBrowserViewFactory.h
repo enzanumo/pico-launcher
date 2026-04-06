@@ -62,7 +62,8 @@ public:
     {
         return new CoverFlowFileRecyclerAdapter(
             &viewModel->GetFileInfoManager(), viewModel->GetIoTaskQueue(),
-            themeFileIconFactory, this, vblankTextureLoader, &viewModel->GetCoverRepository());
+            themeFileIconFactory, viewModel->GetRomBrowserController(),
+            this, vblankTextureLoader, &viewModel->GetCoverRepository());
     }
 
     void SetLayoutService(const LayoutService* layoutService) const override

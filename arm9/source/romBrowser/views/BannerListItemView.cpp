@@ -1,6 +1,7 @@
 #include "common.h"
 #include "gui/IVramManager.h"
 #include "gui/GraphicsContext.h"
+#include "gui/input/InputProvider.h"
 #include "BannerListItemView.h"
 
 BannerListItemView::BannerListItemView(std::unique_ptr<LabelView> firstLine,
@@ -16,10 +17,34 @@ BannerListItemView::BannerListItemView(std::unique_ptr<LabelView> firstLine,
 
 void BannerListItemView::Update()
 {
+    if (_viewModel)
+    {
+        _viewModel->DisposeQueueTaskWhenComplete();
+    }
+
     ViewContainer::Update();
 
     if (_icon)
     {
         _icon->Update();
     }
+}
+
+bool BannerListItemView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
+{
+    if (_viewModel)
+    {
+        if (inputProvider.Triggered(InputKey::A))
+        {
+            _viewModel->Activate();
+            return true;
+        }
+        if (inputProvider.Triggered(InputKey::Y))
+        {
+            _viewModel->ShowGameInfo();
+            return true;
+        }
+    }
+
+    return View::HandleInput(inputProvider, focusManager);
 }

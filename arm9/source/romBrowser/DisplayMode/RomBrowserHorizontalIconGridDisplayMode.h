@@ -31,7 +31,7 @@ public:
     {
         return new IconGridFileRecyclerAdapter(
             &viewModel->GetFileInfoManager(), viewModel->GetIoTaskQueue(),
-            themeFileIconFactory, romBrowserViewFactory);
+            themeFileIconFactory, viewModel->GetRomBrowserController(), romBrowserViewFactory);
     }
 
 private:
