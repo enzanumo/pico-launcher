@@ -10,9 +10,9 @@ class BannerListFileRecyclerAdapter : public FileRecyclerAdapter
 public:
     BannerListFileRecyclerAdapter(FileInfoManager* fileInfoManager,
         TaskQueueBase* taskQueue, const IThemeFileIconFactory* themeFileIconFactory,
-        const IRomBrowserViewFactory* romBrowserViewFactory,
+        IRomBrowserController* romBrowserController, const IRomBrowserViewFactory* romBrowserViewFactory,
         VBlankTextureLoader* vblankTextureLoader)
-        : FileRecyclerAdapter(fileInfoManager, taskQueue, themeFileIconFactory)
+        : FileRecyclerAdapter(fileInfoManager, taskQueue, themeFileIconFactory, romBrowserController)
         , _romBrowserViewFactory(romBrowserViewFactory)
         , _vblankTextureLoader(vblankTextureLoader) { }
 
@@ -29,6 +29,6 @@ private:
     BannerListItemView::VramToken _bannerListItemViewGraphics;
     VBlankTextureLoader* _vblankTextureLoader;
 
-    TaskResult<void> BindView(View* view, int index,
+    TaskResult<void> BindView(View* view, int index, u32 generation,
         const InternalFileInfo* internalFileInfo, const vu8& cancelRequested) const override;
 };

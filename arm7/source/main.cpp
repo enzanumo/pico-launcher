@@ -26,11 +26,13 @@
 #include "sharedMemory.h"
 #include "ipcServices/DsiSdIpcService.h"
 #include "ipcServices/DldiIpcService.h"
+#include "ipcServices/FirmwareIpcService.h"
 #include "ipcServices/SoundIpcService.h"
 #include "ipcServices/RtcIpcService.h"
 #include "ExitMode.h"
 #include "Arm7State.h"
 #include "mmc/tmio.h"
+#include <nds/bios.h>
 
 static NocashOutputStream sNocashOutputStream;
 static PlainLogger sPlainLogger = PlainLogger(LogLevel::All, std::unique_ptr<IOutputStream>(&sNocashOutputStream));
@@ -38,6 +40,7 @@ static ThreadSafeLogger sThreadSafeLogger = ThreadSafeLogger(std::unique_ptr<ILo
 
 static DsiSdIpcService sDsiSdIpcService;
 static DldiIpcService sDldiIpcService;
+static FirmwareIpcService sFirmwareIpcService;
 static SoundIpcService sSoundIpcService;
 static RtcIpcService sRtcIpcService;
 
@@ -49,6 +52,37 @@ static Arm7State sState;
 static volatile u8 sMcuIrqFlag = false;
 static bool sSleepModeActive = false;
 static u8 sLidClosedFrames = 0;
+
+static u8 sCurrentBacklightLevel = 3;
+
+static void applyBacklightLevel(u8 level)
+{
+    level &= PMIC_BACKLIGHT_MASK;
+    u32 val = pmic_readRegister(PMIC_REG_BACKLIGHT);
+    val &= ~PMIC_BACKLIGHT_MASK;
+    val |= level;
+    pmic_writeRegister(PMIC_REG_BACKLIGHT, val);
+    sCurrentBacklightLevel = level;
+}
+
+static void initBacklightLevel()
+{
+    u8 level = pmic_readRegister(PMIC_REG_BACKLIGHT) & PMIC_BACKLIGHT_MASK;
+    sCurrentBacklightLevel = level;
+    SHARED_BACKLIGHT_LEVEL = level;
+    SHARED_BACKLIGHT_APPLY = 0;
+}
+
+static void pollBacklightRequest()
+{
+    if (SHARED_BACKLIGHT_APPLY)
+    {
+        u8 level = SHARED_BACKLIGHT_LEVEL & PMIC_BACKLIGHT_MASK;
+        if (level != sCurrentBacklightLevel)
+            applyBacklightLevel(level);
+        SHARED_BACKLIGHT_APPLY = 0;
+    }
+}
 
 static void enterSleepMode()
 {
@@ -435,6 +469,8 @@ static void initializeArm7()
 
     readUserSettings();
     SHARED_SYSTEM_FLAGS = 0;
+    if (!isDSiMode())
+        initBacklightLevel();
     pmic_setPowerLedBlink(PMIC_CONTROL_POWER_LED_BLINK_NONE);
 
     sio_setGpioSiIrq(false);
@@ -449,6 +485,7 @@ static void initializeArm7()
     }
 
     sDldiIpcService.Start();
+    sFirmwareIpcService.Start();
     pload_init();
 
     snd_setMasterVolume(127);
@@ -475,10 +512,17 @@ static void initializeArm7()
 static void updateArm7IdleState()
 {
     updateSleepMode();
+    if (!isDSiMode())
+        pollBacklightRequest();
 
     if (pload_shouldStart())
     {
         sExitMode = ExitMode::PicoLoader;
+        sState = Arm7State::ExitRequested;
+    }
+    else if (pload_isSlot2GbaCartridgeBootRequested())
+    {
+        sExitMode = ExitMode::Slot2GbaCartridge;
         sState = Arm7State::ExitRequested;
     }
     else
@@ -510,6 +554,15 @@ static bool performExit(ExitMode exitMode)
         case ExitMode::PicoLoader:
         {
             pload_start();
+            break;
+        }
+        case ExitMode::Slot2GbaCartridge:
+        {
+            snd_setMasterEnable(false);
+            clearSoundRegisters();
+            rtos_disableIrqs();
+            REG_IME = 0;
+            swiSwitchToGBAMode();
             break;
         }
     }

@@ -8,11 +8,12 @@
 #include "CheatListItemView.h"
 
 #define ICON_X             4
-#define ICON_Y             4
+#define ICON_Y             3
 
 #define NAME_LABEL_X       24
-#define NAME_LABEL_Y       5
-#define NAME_LABEL_WIDTH    200
+#define NAME_LABEL_Y       3
+#define NAME_LABEL_WIDTH    194
+#define FOCUS_SHIFT_X       6
 #define NAME_SCROLL_SEPARATOR "   "
 
 #define NAME_SCROLL_START_PAUSE_FRAMES 120
@@ -149,7 +150,9 @@ void CheatListItemView::UpdateNameScroll()
 
 void CheatListItemView::Update()
 {
-    _nameLabel.SetPosition(_position.x + NAME_LABEL_X, _position.y + NAME_LABEL_Y);
+    const bool hasVisualFocus = HasVisualFocus();
+    const int contentOffsetX = hasVisualFocus ? FOCUS_SHIFT_X : 0;
+    _nameLabel.SetPosition(_position.x + NAME_LABEL_X + contentOffsetX, _position.y + NAME_LABEL_Y);
     UpdateNameScroll();
     if (_cheatEntry != nullptr && !_cheatEntry->IsCheatCategory())
     {
@@ -167,49 +170,28 @@ void CheatListItemView::Draw(GraphicsContext& graphicsContext)
         return;
     }
 
+    const bool hasVisualFocus = HasVisualFocus();
+    const int contentOffsetX = hasVisualFocus ? FOCUS_SHIFT_X : 0;
     auto backColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-    if (IsFocused())
+    if (hasVisualFocus)
     {
         auto selectorFullColor = _materialColorScheme->GetColor(md::sys::color::onSurface);
-        backColor = RgbMixer::Lerp(backColor, selectorFullColor, 10, 100);
+        backColor = RgbMixer::Lerp(backColor, selectorFullColor, 22, 100);
     }
 
     _nameLabel.SetBackgroundColor(backColor);
     _nameLabel.SetForegroundColor(_materialColorScheme->onSurface);
 
-    if (IsFocused())
-    {
-        u32 selectorPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-            GradientPalette(backColor, backColor),
-            _position.y, _position.y + 24);
-        auto selectorOam = graphicsContext.GetOamManager().AllocOams(4);
-        OamBuilder::OamWithSize<64, 32>(_position.x, _position.y, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[0]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 64, _position.y, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[1]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 2 * 64, _position.y, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[2]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 2 * 64 + 32, _position.y, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[3]);
-    }
-
     ViewContainer::Draw(graphicsContext);
 
-    if (graphicsContext.IsVisible(Rectangle(_position.x + ICON_X, _position.y + ICON_Y, 16, 16)))
+    Rectangle iconBounds(_position.x + ICON_X + contentOffsetX, _position.y + ICON_Y, 16, 16);
+    if (graphicsContext.IsOamVisible(iconBounds))
     {
         u32 iconPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
             GradientPalette(backColor, _materialColorScheme->primary),
             _position.y + ICON_Y, _position.y + ICON_Y + 16);
         auto iconOam = graphicsContext.GetOamManager().AllocOams(1);
-        OamBuilder::OamWithSize<16, 16>(_position.x + ICON_X, _position.y + ICON_Y, _iconVramOffset >> 7)
+        OamBuilder::OamWithSize<16, 16>(iconBounds.GetX(), iconBounds.GetY(), _iconVramOffset >> 7)
             .WithPalette16(iconPaletteRow)
             .WithPriority(graphicsContext.GetPriority())
             .Build(iconOam[0]);

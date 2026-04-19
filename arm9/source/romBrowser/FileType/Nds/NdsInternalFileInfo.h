@@ -14,19 +14,13 @@ public:
     const char16_t* GetGameTitle() const override;
     constexpr u8 GetUnitCode() const { return _unitCode; }
     constexpr u8 GetRomVersion() const { return _romVersion; }
-
-    std::unique_ptr<FileIcon> CreateGameIcon() const override
-    {
-        if (!_hasBanner)
-            return nullptr;
-        return std::make_unique<NdsFileIcon>(&_banner);
-    }
+    std::unique_ptr<FileIcon> CreateGameIcon() const override;
 
     const nds_banner_t& GetBanner() const { return _banner; }
 
 private:
     nds_banner_t _banner alignas(32);
-    bool _hasBanner;
+    bool _hasBanner = false;
     u8 _unitCode;
     u8 _romVersion;
     char _gameCode[5];

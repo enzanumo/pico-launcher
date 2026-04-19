@@ -4,6 +4,7 @@
 #include "gui/Gx.h"
 #include "gui/materialDesign.h"
 #include "gui/GraphicsContext.h"
+#include "gui/input/InputProvider.h"
 #include "CoverView.h"
 
 void CoverView::InitVram(const VramContext& vramContext)
@@ -14,6 +15,14 @@ void CoverView::InitVram(const VramContext& vramContext)
     {
         _texVramOffset = texVramManager->Alloc(128 * 96);
         _plttVramOffset = texPlttVramManager->Alloc(256 * 2);
+    }
+}
+
+void CoverView::Update()
+{
+    if (_viewModel)
+    {
+        _viewModel->DisposeQueueTaskWhenComplete();
     }
 }
 
@@ -92,4 +101,23 @@ void CoverView::UploadCoverGraphics()
         _textureLoadRequest = _cover->CreateTextureLoadRequest();
         _vblankTextureLoader->RequestLoad(_textureLoadRequest);
     }
+}
+
+bool CoverView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
+{
+    if (_viewModel)
+    {
+        if (inputProvider.Triggered(InputKey::A))
+        {
+            _viewModel->Activate();
+            return true;
+        }
+        if (inputProvider.Triggered(InputKey::Y))
+        {
+            _viewModel->ShowGameInfo();
+            return true;
+        }
+    }
+
+    return View::HandleInput(inputProvider, focusManager);
 }

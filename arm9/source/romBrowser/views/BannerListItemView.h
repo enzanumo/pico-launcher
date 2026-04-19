@@ -1,6 +1,7 @@
 #pragma once
 #include "BannerView.h"
 #include "gui/views/LabelView.h"
+#include "romBrowser/viewModels/RomBrowserItemViewModel.h"
 #include "../FileType/FileIcon.h"
 
 class BannerListItemView : public BannerView
@@ -23,6 +24,7 @@ public:
         std::unique_ptr<LabelView> secondLine, std::unique_ptr<LabelView> thirdLine);
 
     void Update() override;
+    bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;
 
     virtual void SetGraphics(const VramToken& vramToken) { }
 
@@ -58,7 +60,18 @@ public:
             _thirdLine->SetText(thirdLine, length);
     }
 
+    void SetViewModel(std::unique_ptr<RomBrowserItemViewModel> viewModel)
+    {
+        _viewModel = std::move(viewModel);
+    }
+
+    RomBrowserItemViewModel* GetViewModel() const
+    {
+        return _viewModel.get();
+    }
+
 protected:
+    std::unique_ptr<RomBrowserItemViewModel> _viewModel;
     std::unique_ptr<LabelView> _firstLine;
     std::unique_ptr<LabelView> _secondLine;
     std::unique_ptr<LabelView> _thirdLine;

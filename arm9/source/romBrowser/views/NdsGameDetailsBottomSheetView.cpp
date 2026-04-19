@@ -196,6 +196,7 @@ NdsGameDetailsBottomSheetView::NdsGameDetailsBottomSheetView(
     _countLaunchLabel.SetForegroundColor(materialColorScheme->onSurfaceVariant);
     AddChildTail(&_countLaunchLabel);
 
+    _countLaunchValueLabel.SetText("0");
     _countLaunchValueLabel.SetBackgroundColor(materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
     _countLaunchValueLabel.SetForegroundColor(materialColorScheme->onSurfaceVariant);
     AddChildTail(&_countLaunchValueLabel);
@@ -205,10 +206,12 @@ NdsGameDetailsBottomSheetView::NdsGameDetailsBottomSheetView(
     _lastLaunchLabel.SetForegroundColor(materialColorScheme->onSurfaceVariant);
     AddChildTail(&_lastLaunchLabel);
 
+    _lastLaunchDateValueLabel.SetText("-");
     _lastLaunchDateValueLabel.SetBackgroundColor(materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
     _lastLaunchDateValueLabel.SetForegroundColor(materialColorScheme->onSurfaceVariant);
     AddChildTail(&_lastLaunchDateValueLabel);
 
+    _lastLaunchTimeValueLabel.SetText("-");
     _lastLaunchTimeValueLabel.SetBackgroundColor(materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
     _lastLaunchTimeValueLabel.SetForegroundColor(materialColorScheme->onSurfaceVariant);
     AddChildTail(&_lastLaunchTimeValueLabel);

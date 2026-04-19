@@ -9,6 +9,13 @@
 class LayoutService
 {
 public:
+    enum class ActiveLayoutSource : u8
+    {
+        Slot,
+        ThemeBin,
+        ThemeJson,
+    };
+
     /// Initialize: scan available slots, load the one specified by slotIndex.
     /// If no slots exist, creates a default layout1.bin.
     /// @param slotIndex  1-based slot number to load (0 = use slot 1)
@@ -40,10 +47,42 @@ public:
     /// Reload the current slot from disk.
     void ReloadCurrentSlot();
 
+    /// Try to load layout.bin from theme folder: /_pico/themes/{themeName}/layout.bin
+    /// If valid, overrides the current layout and sets the theme-layout flag.
+    /// @return true if loaded successfully.
+    bool LoadThemeLayout(const char* themeName);
+
+    /// Load theme defaults into the current layout.
+    /// Base values come from LayoutData_Default() and are overridden by theme.json when present.
+    /// Marks the current layout as theme-backed even when layout.bin does not exist yet.
+    bool LoadThemeDefaults(const char* themeName);
+
+    /// Build the layout defaults for a theme without changing the currently active layout.
+    /// Base values come from LayoutData_Default() and are overridden by theme.json when present.
+    bool BuildThemeDefaults(const char* themeName, LayoutData& outLayout) const;
+
+    /// Save the current layout to the theme's layout.bin: /_pico/themes/{themeName}/layout.bin
+    /// @return true on success.
+    bool SaveThemeLayout(const char* themeName);
+
+    /// Save the current JSON-editable layout values to the theme's theme.json.
+    /// @return true on success.
+    bool SaveThemeJsonLayout(const char* themeName) const;
+
+    /// Returns true when the theme already has a layout.bin on disk.
+    bool ThemeLayoutFileExists(const char* themeName) const;
+
+    /// Returns the current source used by the editor/runtime.
+    ActiveLayoutSource GetActiveLayoutSource() const { return _activeLayoutSource; }
+
+    bool IsUsingThemeBinLayout() const { return _activeLayoutSource == ActiveLayoutSource::ThemeBin; }
+    bool IsUsingThemeJsonLayout() const { return _activeLayoutSource == ActiveLayoutSource::ThemeJson; }
+
 private:
     LayoutData _currentLayout;
     u32 _currentSlot = 1;
     u32 _slotCount   = 1;
+    ActiveLayoutSource _activeLayoutSource = ActiveLayoutSource::Slot;
 
     /// Scan the layouts directory to count how many layout files exist.
     void ScanSlots();

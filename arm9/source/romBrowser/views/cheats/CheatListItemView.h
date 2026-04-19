@@ -6,6 +6,7 @@
 class MaterialColorScheme;
 class IFontRepository;
 
+/// @brief List item view for the cheats panel, representing a single cheat or cheat category.
 class CheatListItemView : public ViewContainer
 {
 public:
@@ -14,7 +15,6 @@ public:
         u32 folderIconVramOffset = 0;
         u32 checkboxUncheckedIconVramOffset = 0;
         u32 checkboxCheckedIconVramOffset = 0;
-        u32 cheatSelectorVramOffset = 0;
     };
 
     CheatListItemView(const VramOffsets& vramOffsets, const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);
@@ -34,7 +34,7 @@ public:
 
     Rectangle GetBounds() const override
     {
-        return Rectangle(_position.x, _position.y, 224, 24);
+        return Rectangle(_position.x, _position.y, 224, 22);
     }
 
     void SetName(const char* name)

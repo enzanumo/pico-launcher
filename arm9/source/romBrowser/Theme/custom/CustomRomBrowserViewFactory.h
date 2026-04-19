@@ -12,6 +12,7 @@ class MaterialColorScheme;
 class ITheme;
 class VramContext;
 class IFontRepository;
+class LayoutService;
 
 class CustomRomBrowserViewFactory : public IRomBrowserViewFactory
 {
@@ -22,13 +23,13 @@ public:
 
     IconGridItemView* CreateIconGridItemView() const override
     {
-        return new CustomIconGridItemView(_gridCellTexVramOffset, _gridCellPlttVramOffset,
+        return new CustomIconGridItemView(_layoutService, _gridCellTexVramOffset, _gridCellPlttVramOffset,
             _gridCellSelectedTexVramOffset, _gridCellSelectedPlttVramOffset);
     }
 
     BannerListItemView* CreateBannerListItemView(VBlankTextureLoader* vblankTextureLoader) const override
     {
-        return new CustomBannerListItemView(_materialColorScheme, _fontRepository,
+        return new CustomBannerListItemView(_layoutService, _materialColorScheme, _fontRepository,
             _bannerListCellTexVramOffset, _bannerListCellPlttVramOffset,
             _bannerListCellSelectedTexVramOffset, _bannerListCellSelectedPlttVramOffset, vblankTextureLoader);
     }
@@ -61,7 +62,13 @@ public:
     {
         return new CoverFlowFileRecyclerAdapter(
             &viewModel->GetFileInfoManager(), viewModel->GetIoTaskQueue(),
-            themeFileIconFactory, this, vblankTextureLoader, &viewModel->GetCoverRepository());
+            themeFileIconFactory, viewModel->GetRomBrowserController(),
+            this, vblankTextureLoader, &viewModel->GetCoverRepository());
+    }
+
+    void SetLayoutService(const LayoutService* layoutService) const override
+    {
+        _layoutService = layoutService;
     }
 
     void LoadResources(const ITheme& theme, const VramContext& mainVramContext);
@@ -77,6 +84,7 @@ private:
     u32 _bannerListCellSelectedPlttVramOffset;
     u32 _scrimTexVramOffset;
     u32 _scrimPlttVramOffset;
+    mutable const LayoutService* _layoutService = nullptr;
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
 };

@@ -15,6 +15,53 @@ class IRomBrowserController
 public:
     virtual ~IRomBrowserController() = 0;
 
+    enum FirmwareUserSettingsFieldId
+    {
+        kFirmwareUserNameField = 0,   // PERSONAL_DATA::name
+        kFirmwareBirthdayField = 1,   // PERSONAL_DATA::birthDay / birthMonth
+        kFirmwareMessageField = 2,    // PERSONAL_DATA::message
+        kFirmwareThemeField = 3,      // PERSONAL_DATA::theme
+        kFirmwareLanguageField = 4,   // PERSONAL_DATA::language
+        kFirmwareAutoModeField = 5,   // PERSONAL_DATA::autoMode
+        kFirmwareGbaScreenField = 6   // PERSONAL_DATA::gbaScreen
+    };
+
+    static constexpr int kNoFirmwareEditRequest = -1;
+    static constexpr int kFirmwareWriteOnlyRequest = -2;
+    static constexpr int kFirmwareWifiSsidFieldBase = 100;
+    static constexpr int kFirmwareWifiWepKeyFieldBase = 110;
+
+    static int EncodeFirmwareWifiSsidField(int profileIndex)
+    {
+        return kFirmwareWifiSsidFieldBase + profileIndex;
+    }
+
+    static int EncodeFirmwareWifiWepKeyField(int profileIndex)
+    {
+        return kFirmwareWifiWepKeyFieldBase + profileIndex;
+    }
+
+    static bool IsFirmwareWifiSsidField(int fieldId)
+    {
+        return fieldId >= kFirmwareWifiSsidFieldBase
+            && fieldId < kFirmwareWifiSsidFieldBase + 3;
+    }
+
+    static bool IsFirmwareWifiWepKeyField(int fieldId)
+    {
+        return fieldId >= kFirmwareWifiWepKeyFieldBase
+            && fieldId < kFirmwareWifiWepKeyFieldBase + 3;
+    }
+
+    static int DecodeFirmwareWifiProfileIndex(int fieldId)
+    {
+        if (IsFirmwareWifiSsidField(fieldId))
+            return fieldId - kFirmwareWifiSsidFieldBase;
+        if (IsFirmwareWifiWepKeyField(fieldId))
+            return fieldId - kFirmwareWifiWepKeyFieldBase;
+        return -1;
+    }
+
     virtual void NavigateUp() = 0;
     virtual void NavigateToPath(const TCHAR* name) = 0;
     virtual void LaunchFile(const FileInfo& fileInfo) = 0;
@@ -55,6 +102,12 @@ public:
     /// @brief Signals that state.bin should be saved.
     virtual void MarkStateDirty() = 0;
 
+    virtual bool IsDebugLogFileEnabled() const = 0;
+    virtual void SetDebugLogFileEnabled(bool enabled) = 0;
+
+    /// @brief Signals that favorites.bin should be saved.
+    virtual void MarkFavoritesDirty() = 0;
+
     virtual void RequestThemeReload() = 0;
 
     virtual void ShowCheats() = 0;
@@ -70,8 +123,17 @@ public:
     virtual void ShowQuickMenu() = 0;
     virtual void HideQuickMenu() = 0;
 
+    virtual void ShowSlot2Cartridge() = 0;
+    virtual void HideSlot2Cartridge() = 0;
+    virtual void LaunchSlot2GbaCartridge() = 0;
+
     virtual void SetDirectMenuAccess(bool direct) = 0;
     virtual bool ConsumeDirectMenuAccess() = 0;
+
+    /// @brief Requests editing of a PERSONAL_DATA field from the firmware settings UI.
+    virtual void RequestFirmwareUserSettingsEdit(int fieldId) = 0;
+    /// @brief Returns the pending firmware settings edit request, or kNoFirmwareEditRequest if none.
+    virtual int ConsumeFirmwareUserSettingsEditRequest() = 0;
 
     virtual const FileInfo& GetTriggerFileInfo() const = 0;
     virtual void SetActiveFile(const FileInfo& fileInfo) = 0;
@@ -83,7 +145,8 @@ public:
         Cheats,
         DisplaySettings,
         LayoutEditor,
-        Information
+        Information,
+        Slot2Cartridge
     };
     virtual void SetQuickMenuAction(QuickMenuAction action) = 0;
     virtual QuickMenuAction ConsumeQuickMenuAction() = 0;

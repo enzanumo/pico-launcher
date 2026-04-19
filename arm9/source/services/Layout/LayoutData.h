@@ -4,6 +4,7 @@
 // File path template: /_pico/extras/layouts/layoutN.bin
 #define LAYOUT_DIR_PATH         "/_pico/extras/layouts"
 #define LAYOUT_FILE_PATH_FMT    "/_pico/extras/layouts/layout%u.bin"
+#define LAYOUT_THEME_FILE_FMT   "/_pico/themes/%s/layout.bin"
 #define LAYOUT_FILE_MAGIC       "LYOT"
 #define LAYOUT_FILE_VERSION     1
 
@@ -156,6 +157,9 @@ struct LayoutDateTime {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
 };
 
 struct LayoutElement {
@@ -166,6 +170,9 @@ struct LayoutElement {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
 };
 
 struct LayoutElementNoFont {
@@ -183,6 +190,9 @@ struct LayoutPrefixElement {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
     u8  gbaPrefixMode;
     u8  ntrPrefixMode;
     u8  twlPrefixMode;
@@ -197,6 +207,9 @@ struct LayoutTitleIDElement {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
     u8  showLabelText;
     u8  labelFont;
     s16 labelX;     
@@ -204,6 +217,9 @@ struct LayoutTitleIDElement {
     u8  labelColorR;
     u8  labelColorG;
     u8  labelColorB;
+    u8  labelBlendR;
+    u8  labelBlendG;
+    u8  labelBlendB;
 };
 
 struct LayoutRegionElement {
@@ -215,6 +231,9 @@ struct LayoutRegionElement {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
 };
 
 struct LayoutFilename {
@@ -227,6 +246,35 @@ struct LayoutFilename {
     u8  colorR;
     u8  colorG;
     u8  colorB;
+    u8  blendR;
+    u8  blendG;
+    u8  blendB;
+};
+
+struct LayoutThemeVisuals {
+    u8 topIconBlendR;
+    u8 topIconBlendG;
+    u8 topIconBlendB;
+
+    u8 gridIconBlendR;
+    u8 gridIconBlendG;
+    u8 gridIconBlendB;
+
+    u8 bannerListIconBlendR;
+    u8 bannerListIconBlendG;
+    u8 bannerListIconBlendB;
+
+    u8 bannerListTextLine0ColorR;
+    u8 bannerListTextLine0ColorG;
+    u8 bannerListTextLine0ColorB;
+
+    u8 bannerListTextLine1ColorR;
+    u8 bannerListTextLine1ColorG;
+    u8 bannerListTextLine1ColorB;
+
+    u8 bannerListTextLine2ColorR;
+    u8 bannerListTextLine2ColorG;
+    u8 bannerListTextLine2ColorB;
 };
 
 // Full layout data
@@ -246,6 +294,7 @@ struct LayoutData {
     LayoutElement           romNameRow2;
     LayoutElement           romNameRow3;
     LayoutFilename          fileName;
+    LayoutThemeVisuals      themeVisuals;
 };
 
 inline LayoutData LayoutData_Default()
@@ -261,6 +310,9 @@ inline LayoutData LayoutData_Default()
     d.dateTime1.colorR    = 255;
     d.dateTime1.colorG    = 255;
     d.dateTime1.colorB    = 255;
+    d.dateTime1.blendR    = 0;
+    d.dateTime1.blendG    = 0;
+    d.dateTime1.blendB    = 0;
     // DateTime2
     d.dateTime2.visible   = 0;
     d.dateTime2.x         = 5;
@@ -271,6 +323,9 @@ inline LayoutData LayoutData_Default()
     d.dateTime2.colorR    = 255;
     d.dateTime2.colorG    = 255;
     d.dateTime2.colorB    = 255;
+    d.dateTime2.blendR    = 0;
+    d.dateTime2.blendG    = 0;
+    d.dateTime2.blendB    = 0;
     // Username
     d.username.visible    = 0;
     d.username.x          = 5;
@@ -279,6 +334,9 @@ inline LayoutData LayoutData_Default()
     d.username.colorR     = 255;
     d.username.colorG     = 255;
     d.username.colorB     = 255;
+    d.username.blendR     = 0;
+    d.username.blendG     = 0;
+    d.username.blendB     = 0;
     // Game Title
     d.gameTitle.visible = 0;
     d.gameTitle.x       = 75;
@@ -287,6 +345,9 @@ inline LayoutData LayoutData_Default()
     d.gameTitle.colorR  = 255;
     d.gameTitle.colorG  = 255;
     d.gameTitle.colorB  = 255;
+    d.gameTitle.blendR  = 0;
+    d.gameTitle.blendG  = 0;
+    d.gameTitle.blendB  = 0;
     // Prefix
     d.prefix.visible      = 0;
     d.prefix.x            = 160;
@@ -296,6 +357,9 @@ inline LayoutData LayoutData_Default()
     d.prefix.colorR       = 255;
     d.prefix.colorG       = 255;
     d.prefix.colorB       = 255;
+    d.prefix.blendR       = 0;
+    d.prefix.blendG       = 0;
+    d.prefix.blendB       = 0;
     d.prefix.gbaPrefixMode = LAYOUT_PREFIX_GBA_NATIVE;
     d.prefix.ntrPrefixMode = LAYOUT_PREFIX_NTR_NATIVE;
     d.prefix.twlPrefixMode = LAYOUT_PREFIX_TWL_NATIVE;
@@ -308,6 +372,9 @@ inline LayoutData LayoutData_Default()
     d.TitleID.colorR       = 255;
     d.TitleID.colorG       = 255;
     d.TitleID.colorB       = 255;
+    d.TitleID.blendR       = 0;
+    d.TitleID.blendG       = 0;
+    d.TitleID.blendB       = 0;
     d.TitleID.showLabelText = 0;
     d.TitleID.labelFont    = LAYOUT_FONT_REGULAR10;
     d.TitleID.labelX       = d.TitleID.x;
@@ -315,6 +382,9 @@ inline LayoutData LayoutData_Default()
     d.TitleID.labelColorR  = 255;
     d.TitleID.labelColorG  = 255;
     d.TitleID.labelColorB  = 255;
+    d.TitleID.labelBlendR  = 0;
+    d.TitleID.labelBlendG  = 0;
+    d.TitleID.labelBlendB  = 0;
     // Region
     d.region.visible      = 0;
     d.region.x            = 216;
@@ -324,6 +394,9 @@ inline LayoutData LayoutData_Default()
     d.region.colorR       = 255;
     d.region.colorG       = 255;
     d.region.colorB       = 255;
+    d.region.blendR       = 0;
+    d.region.blendG       = 0;
+    d.region.blendB       = 0;
     // CRC
     d.crc.visible         = 0;
     d.crc.x               = 180;
@@ -332,6 +405,9 @@ inline LayoutData LayoutData_Default()
     d.crc.colorR          = 255;
     d.crc.colorG          = 255;
     d.crc.colorB          = 255;
+    d.crc.blendR          = 0;
+    d.crc.blendG          = 0;
+    d.crc.blendB          = 0;
     // Version
     d.version.visible     = 0;
     d.version.x           = 240;
@@ -340,6 +416,9 @@ inline LayoutData LayoutData_Default()
     d.version.colorR      = 255;
     d.version.colorG      = 255;
     d.version.colorB      = 255;
+    d.version.blendR      = 0;
+    d.version.blendG      = 0;
+    d.version.blendB      = 0;
     // Box Art
     d.boxArt.visible      = 1;
     d.boxArt.x            = 75;
@@ -356,6 +435,9 @@ inline LayoutData LayoutData_Default()
     d.romNameRow1.colorR  = 0;
     d.romNameRow1.colorG  = 0;
     d.romNameRow1.colorB  = 0;
+    d.romNameRow1.blendR  = 200;
+    d.romNameRow1.blendG  = 200;
+    d.romNameRow1.blendB  = 200;
     d.romNameRow2.visible = 1;
     d.romNameRow2.x       = 70;
     d.romNameRow2.y       = 137;
@@ -363,6 +445,9 @@ inline LayoutData LayoutData_Default()
     d.romNameRow2.colorR  = 0;
     d.romNameRow2.colorG  = 0;
     d.romNameRow2.colorB  = 0;
+    d.romNameRow2.blendR  = 200;
+    d.romNameRow2.blendG  = 200;
+    d.romNameRow2.blendB  = 200;
     d.romNameRow3.visible = 1;
     d.romNameRow3.x       = 70;
     d.romNameRow3.y       = 151;
@@ -370,15 +455,45 @@ inline LayoutData LayoutData_Default()
     d.romNameRow3.colorR  = 0;
     d.romNameRow3.colorG  = 0;
     d.romNameRow3.colorB  = 0;
+    d.romNameRow3.blendR  = 200;
+    d.romNameRow3.blendG  = 200;
+    d.romNameRow3.blendB  = 200;
     // File Name
     d.fileName.visible    = 1;
     d.fileName.x          = 18;
     d.fileName.y          = 168;
     d.fileName.font       = LAYOUT_FONT_MEDIUM7_5;
-    d.fileName.scroll     = 0;
+    d.fileName.scroll     = 1;
     d.fileName.scrollSpeed = 3;
     d.fileName.colorR     = 0;
     d.fileName.colorG     = 0;
     d.fileName.colorB     = 0;
+    d.fileName.blendR     = 200;
+    d.fileName.blendG     = 200;
+    d.fileName.blendB     = 200;
+
+    d.themeVisuals.topIconBlendR = 200;
+    d.themeVisuals.topIconBlendG = 200;
+    d.themeVisuals.topIconBlendB = 200;
+
+    d.themeVisuals.gridIconBlendR = 200;
+    d.themeVisuals.gridIconBlendG = 200;
+    d.themeVisuals.gridIconBlendB = 200;
+
+    d.themeVisuals.bannerListIconBlendR = 200;
+    d.themeVisuals.bannerListIconBlendG = 200;
+    d.themeVisuals.bannerListIconBlendB = 200;
+
+    d.themeVisuals.bannerListTextLine0ColorR = 30;
+    d.themeVisuals.bannerListTextLine0ColorG = 30;
+    d.themeVisuals.bannerListTextLine0ColorB = 30;
+
+    d.themeVisuals.bannerListTextLine1ColorR = 30;
+    d.themeVisuals.bannerListTextLine1ColorG = 30;
+    d.themeVisuals.bannerListTextLine1ColorB = 30;
+
+    d.themeVisuals.bannerListTextLine2ColorR = 30;
+    d.themeVisuals.bannerListTextLine2ColorG = 30;
+    d.themeVisuals.bannerListTextLine2ColorB = 30;
     return d;
 }

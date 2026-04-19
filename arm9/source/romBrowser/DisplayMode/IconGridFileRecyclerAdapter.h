@@ -9,8 +9,8 @@ class IconGridFileRecyclerAdapter : public FileRecyclerAdapter
 public:
     IconGridFileRecyclerAdapter(FileInfoManager* fileInfoManager,
         TaskQueueBase* taskQueue, const IThemeFileIconFactory* themeFileIconFactory,
-        const IRomBrowserViewFactory* romBrowserViewFactory)
-        : FileRecyclerAdapter(fileInfoManager, taskQueue, themeFileIconFactory)
+        IRomBrowserController* romBrowserController, const IRomBrowserViewFactory* romBrowserViewFactory)
+        : FileRecyclerAdapter(fileInfoManager, taskQueue, themeFileIconFactory, romBrowserController)
         , _romBrowserViewFactory(romBrowserViewFactory) { }
 
     void GetViewSize(int& width, int& height) const override;
@@ -25,6 +25,6 @@ private:
     const IRomBrowserViewFactory* _romBrowserViewFactory;
     IconGridItemView::VramToken _iconGridItemViewGraphics;
 
-    TaskResult<void> BindView(View* view, int index,
+    TaskResult<void> BindView(View* view, int index, u32 generation,
         const InternalFileInfo* internalFileInfo, const vu8& cancelRequested) const override;
 };

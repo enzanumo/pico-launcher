@@ -3,15 +3,19 @@
 #include "AppBarView.h"
 
 #define BUTTON_SIZE     32
-#define TOUCH_EXPAND    8
+#define TOUCH_EXPAND    12
 
 AppBarView::AppBarView(int x, int y, Orientation orientation,
     int startButtonCount, int endButtonCount, const MaterialColorScheme* materialColorScheme)
     : _orientation(orientation)
     , _buttons(std::make_unique<IconButtonView*[]>(startButtonCount + endButtonCount))
+    , _buttonVisible(std::make_unique<bool[]>(startButtonCount + endButtonCount))
     , _startButtonCount(startButtonCount), _endButtonCount(endButtonCount)
 {
     SetPosition(x, y);
+
+    for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
+        _buttonVisible[i] = true;
 }
 
 AppBarView::~AppBarView()
@@ -44,6 +48,12 @@ void AppBarView::Update()
 View* AppBarView::MoveFocus(View* currentFocus, FocusMoveDirection direction, View* source)
 {
     int idx = FindButtonIndex(currentFocus);
+    if (idx >= 0 && !_buttonVisible[idx])
+    {
+        const int firstVisibleButton = FindFirstVisibleButtonIndex();
+        return firstVisibleButton >= 0 ? _buttons[firstVisibleButton] : nullptr;
+    }
+
     if (idx >= 0)
     {
         if (_orientation == Orientation::Horizontal)
@@ -65,7 +75,25 @@ View* AppBarView::MoveFocus(View* currentFocus, FocusMoveDirection direction, Vi
                 return View::MoveFocus(currentFocus, direction, this);
         }
 
-        if (idx < 0 || idx >= _startButtonCount + _endButtonCount)
+        while (idx >= 0 && idx < _startButtonCount + _endButtonCount && !_buttonVisible[idx])
+        {
+            if ((_orientation == Orientation::Horizontal && direction == FocusMoveDirection::Left)
+                || (_orientation == Orientation::Vertical && direction == FocusMoveDirection::Up))
+            {
+                idx--;
+            }
+            else if ((_orientation == Orientation::Horizontal && direction == FocusMoveDirection::Right)
+                || (_orientation == Orientation::Vertical && direction == FocusMoveDirection::Down))
+            {
+                idx++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (idx < 0 || idx >= _startButtonCount + _endButtonCount || !_buttonVisible[idx])
             return nullptr;
 
         return _buttons[idx];
@@ -74,12 +102,18 @@ View* AppBarView::MoveFocus(View* currentFocus, FocusMoveDirection direction, Vi
              (_orientation == Orientation::Vertical && (direction == FocusMoveDirection::Left || direction == FocusMoveDirection::Right)))
     {
         if (currentFocus == nullptr)
-            return _buttons[0];
+        {
+            const int firstVisibleButton = FindFirstVisibleButtonIndex();
+            return firstVisibleButton >= 0 ? _buttons[firstVisibleButton] : nullptr;
+        }
         Point curFocusPoint = currentFocus->GetBounds().GetCenter();
         s64 bestDistance = std::numeric_limits<s64>::max();
         View* nearestButton = nullptr;
         for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
         {
+            if (!_buttonVisible[i])
+                continue;
+
             s64 distance = curFocusPoint.DistanceSquaredTo(_buttons[i]->GetBounds().GetCenter());
             if (distance < bestDistance)
             {
@@ -95,32 +129,82 @@ View* AppBarView::MoveFocus(View* currentFocus, FocusMoveDirection direction, Vi
 
 void AppBarView::Focus(FocusManager& focusManager, int button)
 {
-    focusManager.Focus(_buttons[button]);
+    if (button >= 0 && button < _startButtonCount + _endButtonCount && _buttonVisible[button])
+    {
+        focusManager.Focus(_buttons[button]);
+        return;
+    }
+
+    const int firstVisibleButton = FindFirstVisibleButtonIndex();
+    if (firstVisibleButton >= 0)
+        focusManager.Focus(_buttons[firstVisibleButton]);
 }
 
 void AppBarView::UpdateButtonPositionsHorizontal()
 {
-    for (int i = 0; i < _startButtonCount; i++)
-        _buttons[i]->SetPosition(i * BUTTON_SIZE, _position.y);
+    static constexpr int HIDDEN_X = -BUTTON_SIZE;
+    static constexpr int HIDDEN_Y = -BUTTON_SIZE;
 
-    int x = 256;
+    int x = 0;
+    for (int i = 0; i < _startButtonCount; i++)
+    {
+        if (_buttonVisible[i])
+        {
+            _buttons[i]->SetPosition(x, _position.y);
+            x += BUTTON_SIZE;
+        }
+        else
+        {
+            _buttons[i]->SetPosition(HIDDEN_X, HIDDEN_Y);
+        }
+    }
+
+    x = 256;
     for (int i = _startButtonCount + _endButtonCount - 1; i >= _startButtonCount; i--)
     {
-        x -= BUTTON_SIZE;
-        _buttons[i]->SetPosition(x, _position.y);
+        if (_buttonVisible[i])
+        {
+            x -= BUTTON_SIZE;
+            _buttons[i]->SetPosition(x, _position.y);
+        }
+        else
+        {
+            _buttons[i]->SetPosition(HIDDEN_X, HIDDEN_Y);
+        }
     }
 }
 
 void AppBarView::UpdateButtonPositionsVertical()
 {
-    for (int i = 0; i < _startButtonCount; i++)
-        _buttons[i]->SetPosition(_position.x, i * BUTTON_SIZE);
+    static constexpr int HIDDEN_X = -BUTTON_SIZE;
+    static constexpr int HIDDEN_Y = -BUTTON_SIZE;
 
-    int y = 192;
+    int y = 0;
+    for (int i = 0; i < _startButtonCount; i++)
+    {
+        if (_buttonVisible[i])
+        {
+            _buttons[i]->SetPosition(_position.x, y);
+            y += BUTTON_SIZE;
+        }
+        else
+        {
+            _buttons[i]->SetPosition(HIDDEN_X, HIDDEN_Y);
+        }
+    }
+
+    y = 192;
     for (int i = _startButtonCount + _endButtonCount - 1; i >= _startButtonCount; i--)
     {
-        y -= BUTTON_SIZE;
-        _buttons[i]->SetPosition(_position.x, y);
+        if (_buttonVisible[i])
+        {
+            y -= BUTTON_SIZE;
+            _buttons[i]->SetPosition(_position.x, y);
+        }
+        else
+        {
+            _buttons[i]->SetPosition(HIDDEN_X, HIDDEN_Y);
+        }
     }
 }
 
@@ -137,24 +221,61 @@ int AppBarView::FindButtonIndex(const View* view) const
     return -1;
 }
 
+int AppBarView::FindFirstVisibleButtonIndex() const
+{
+    for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
+    {
+        if (_buttonVisible[i])
+            return i;
+    }
+
+    return -1;
+}
+
+Rectangle AppBarView::GetButtonTouchBounds(int buttonIndex) const
+{
+    const Rectangle bounds = _buttons[buttonIndex]->GetBounds();
+    return Rectangle(
+        bounds.GetX() - TOUCH_EXPAND,
+        bounds.GetY() - TOUCH_EXPAND,
+        bounds.GetWidth() + TOUCH_EXPAND * 2,
+        bounds.GetHeight() + TOUCH_EXPAND * 2);
+}
+
+int AppBarView::FindButtonAtPoint(const Point& point) const
+{
+    for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
+    {
+        if (!_buttonVisible[i])
+            continue;
+
+        if (GetButtonTouchBounds(i).Contains(point))
+            return i;
+    }
+
+    return -1;
+}
+
+void AppBarView::FocusAndActivateButton(int buttonIndex, FocusManager& focusManager)
+{
+    if (buttonIndex < 0 || buttonIndex >= _startButtonCount + _endButtonCount)
+        return;
+    if (!_buttonVisible[buttonIndex])
+        return;
+
+    focusManager.Focus(_buttons[buttonIndex]);
+    _buttons[buttonIndex]->ActivateAction();
+}
+
 bool AppBarView::HandleTouch(const TouchEvent& event, FocusManager& focusManager)
 {
     if (event.type == TouchEventType::Down)
     {
-        _touchPressedButton = -1;
-        for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
+        _touchPressedButton = FindButtonAtPoint(event.position);
+        if (_touchPressedButton >= 0)
         {
-            Rectangle hitBounds(
-                _buttons[i]->GetBounds().GetX() - TOUCH_EXPAND,
-                _buttons[i]->GetBounds().GetY() - TOUCH_EXPAND,
-                _buttons[i]->GetBounds().GetWidth() + TOUCH_EXPAND * 2,
-                _buttons[i]->GetBounds().GetHeight() + TOUCH_EXPAND * 2);
-            if (hitBounds.Contains(event.position))
-            {
-                _touchPressedButton = i;
-                focusManager.Focus(_buttons[i]);
-                return true;
-            }
+            focusManager.Focus(_buttons[_touchPressedButton]);
+            return true;
         }
     }
     else if (event.type == TouchEventType::Up)
@@ -164,51 +285,39 @@ bool AppBarView::HandleTouch(const TouchEvent& event, FocusManager& focusManager
         int absDx = dx < 0 ? -dx : dx;
         int absDy = dy < 0 ? -dy : dy;
 
-        bool quickTap = event.holdFrames <= TOUCH_TAP_MAX_FRAMES
-                     && absDx <= TOUCH_TAP_MAX_DRIFT && absDy <= TOUCH_TAP_MAX_DRIFT;
+        const bool withinTapDrift = absDx <= TOUCH_TAP_MAX_DRIFT && absDy <= TOUCH_TAP_MAX_DRIFT;
+        const bool quickTap = event.holdFrames <= TOUCH_TAP_MAX_FRAMES && withinTapDrift;
+        const int buttonAtStart = FindButtonAtPoint(event.startPosition);
+        const int buttonAtRelease = FindButtonAtPoint(event.position);
+
+        if (_touchPressedButton >= 0 && (withinTapDrift
+            || buttonAtStart == _touchPressedButton
+            || buttonAtRelease == _touchPressedButton))
+        {
+            FocusAndActivateButton(_touchPressedButton, focusManager);
+            _touchPressedButton = -1;
+            return true;
+        }
 
         if (quickTap)
         {
-            if (_touchPressedButton >= 0)
+            const int tappedButton = buttonAtStart >= 0 ? buttonAtStart : buttonAtRelease;
+            if (tappedButton >= 0)
             {
-                focusManager.Focus(_buttons[_touchPressedButton]);
-                _buttons[_touchPressedButton]->ActivateAction();
+                FocusAndActivateButton(tappedButton, focusManager);
                 _touchPressedButton = -1;
                 return true;
-            }
-
-            for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
-            {
-                Rectangle hitBounds(
-                    _buttons[i]->GetBounds().GetX() - TOUCH_EXPAND,
-                    _buttons[i]->GetBounds().GetY() - TOUCH_EXPAND,
-                    _buttons[i]->GetBounds().GetWidth() + TOUCH_EXPAND * 2,
-                    _buttons[i]->GetBounds().GetHeight() + TOUCH_EXPAND * 2);
-                if (hitBounds.Contains(event.startPosition) || hitBounds.Contains(event.position))
-                {
-                    focusManager.Focus(_buttons[i]);
-                    _buttons[i]->ActivateAction();
-                    _touchPressedButton = -1;
-                    return true;
-                }
             }
         }
         _touchPressedButton = -1;
     }
     else if (event.type == TouchEventType::Move)
     {
-        for (int i = 0; i < _startButtonCount + _endButtonCount; i++)
+        const int hoveredButton = FindButtonAtPoint(event.position);
+        if (hoveredButton >= 0)
         {
-            Rectangle hitBounds(
-                _buttons[i]->GetBounds().GetX() - TOUCH_EXPAND,
-                _buttons[i]->GetBounds().GetY() - TOUCH_EXPAND,
-                _buttons[i]->GetBounds().GetWidth() + TOUCH_EXPAND * 2,
-                _buttons[i]->GetBounds().GetHeight() + TOUCH_EXPAND * 2);
-            if (hitBounds.Contains(event.position))
-            {
-                focusManager.Focus(_buttons[i]);
-                return true;
-            }
+            focusManager.Focus(_buttons[hoveredButton]);
+            return true;
         }
 
         if (_touchPressedButton >= 0)

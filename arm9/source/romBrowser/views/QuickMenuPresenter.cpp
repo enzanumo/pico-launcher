@@ -139,6 +139,9 @@ void QuickMenuPresenter::BeginOpen()
 
 void QuickMenuPresenter::BeginClose(int hiddenY)
 {
+    if (_currentView && _focusManager->IsFocusInside(_currentView.get()))
+        _focusManager->Unfocus();
+
     _state = State::Closing;
     _scrimAnimator.Goto(0, md::sys::motion::duration::short3,
         &md::sys::motion::easing::emphasizedAccelerate);
@@ -168,6 +171,9 @@ void QuickMenuPresenter::Update()
             _yAnimator.Update();
         if (_yAnimator.IsFinished())
         {
+            if (_focusManager->IsFocusInside(_currentView.get()))
+                _focusManager->Unfocus();
+
             _state = State::Idle;
             _currentView.reset();
             RestoreOldFocus();
@@ -231,11 +237,14 @@ bool QuickMenuPresenter::HandleTouch(const TouchEvent& event, FocusManager& focu
     if (_state != State::Visible)
         return true;
 
+    _currentView->HandleTouch(event, focusManager);
+
     const auto bounds = _currentView->GetBounds();
     if (bounds.Contains(event.position) || bounds.Contains(event.startPosition))
-        return _currentView->HandleTouch(event, focusManager);
+        return true;
 
-    if (event.type == TouchEventType::Up && event.holdFrames <= 24)
+    if (_currentView->AllowDismissGestures() &&
+        event.type == TouchEventType::Up && event.holdFrames <= 24)
         _currentView->OnDismissed();
 
     return true;

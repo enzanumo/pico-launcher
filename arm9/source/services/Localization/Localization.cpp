@@ -274,6 +274,8 @@ void Localization::Initialize(IAppSettingsService* appSettingsService)
         && s_appSettingsService == appSettingsService
         && strcasecmp(normalizedLanguage, s_languageBuf) == 0)
     {
+        if (strcasecmp(normalizedLanguage, kEnglishFileName) == 0)
+            PersistFallbackLanguageIfNeeded(appSettingsService);
         return;
     }
 
@@ -289,6 +291,8 @@ void Localization::Initialize(IAppSettingsService* appSettingsService)
     else
     {
         StringUtil::Copy(s_languageBuf, normalizedLanguage, sizeof(s_languageBuf));
+        if (strcasecmp(normalizedLanguage, kEnglishFileName) == 0)
+            PersistFallbackLanguageIfNeeded(s_appSettingsService);
     }
 
     s_loaded = true;

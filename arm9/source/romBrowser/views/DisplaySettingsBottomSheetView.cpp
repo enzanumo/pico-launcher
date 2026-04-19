@@ -5,15 +5,8 @@
 #include "hGridIcon.h"
 #include "vGridIcon.h"
 #include "bannerListIcon.h"
-#include "listIcon.h"
 #include "sortNameAscendingIcon.h"
 #include "sortNameDescendingIcon.h"
-#include "recentIcon.h"
-#include "gamesIcon.h"
-#include "picturesIcon.h"
-#include "musicIcon.h"
-#include "moviesIcon.h"
-#include "unknownIcon.h"
 #include "coverflowIcon.h"
 #include "../IRomBrowserController.h"
 #include "gui/input/InputProvider.h"
@@ -21,9 +14,6 @@
 #include "themes/material/MaterialColorScheme.h"
 #include "themes/IFontRepository.h"
 #include "fat/Directory.h"
-#include "fat/File.h"
-#include "core/StringUtil.h"
-#include "core/mini-printf.h"
 #include "DisplaySettingsBottomSheetView.h"
 #include "services/Localization/Localization.h"
 
@@ -36,9 +26,6 @@
 #define SORTING_LABEL_X     20
 #define SORTING_LABEL_Y     78
 
-#define FILTERS_LABEL_X     20
-#define FILTERS_LABEL_Y     112
-
 #define THEME_LABEL_X       20
 #define THEME_LABEL_Y       106
 #define THEME_VALUE_X       100
@@ -46,6 +33,13 @@
 #define LANGUAGE_LABEL_X    20
 #define LANGUAGE_LABEL_Y    130
 #define LANGUAGE_VALUE_X    100
+
+#define OPTION_LIST_ROW_Y    40
+#define OPTION_LIST_ROW_X    20
+#define OPTION_LIST_ROW_STEP 16
+#define OPTION_LIST_FOCUS_SHIFT_X 6
+#define OPTION_LIST_VISIBLE_ROWS 7
+#define HIDDEN_VIEW_Y        240
 
 namespace
 {
@@ -85,32 +79,50 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     , _themeValueLabel(120, 16, 20, fontRepository->GetFont(FontType::Regular10))
     , _languageLabel(80, 16, 20, fontRepository->GetFont(FontType::Regular10))
     , _languageValueLabel(120, 16, 20, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow0(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow1(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow2(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow3(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow4(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow5(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
+    , _optionListRow6(196, 16, 64, fontRepository->GetFont(FontType::Regular10))
     , _materialColorScheme(materialColorScheme)
     , _appliedThemeName(appliedThemeName ? appliedThemeName : "")
-    // , _filtersLabel(64, 16, 25, fontRepository->GetFont(FontType::Regular10))
-
+    
 {
-    const char* currLang = _appSettingsService->GetAppSettings().language.GetString();
-    _pendingLanguageName = currLang ? currLang : "English";
-
     const char* currTheme = _appSettingsService->GetAppSettings().theme.GetString();
     _pendingThemeName = currTheme ? currTheme : "material";
 
     Localization::Initialize(_appSettingsService);
-    _titleLabel.SetText(Localization::Translate("display_settings"));
+
+    const char* currLang = _appSettingsService->GetAppSettings().language.GetString();
+    _pendingLanguageName = currLang ? currLang : "English";
+
+    RefreshLocalizedLabelTexts();
     AddChildTail(&_titleLabel);
-    _layoutLabel.SetText(Localization::Translate("layout"));
     AddChildTail(&_layoutLabel);
-    _sortingLabel.SetText(Localization::Translate("sorting"));
     AddChildTail(&_sortingLabel);
-    _themeLabel.SetText(Localization::Translate("theme"));
     AddChildTail(&_themeLabel);
     AddChildTail(&_themeValueLabel);
-    _languageLabel.SetText(Localization::Translate("language"));
     AddChildTail(&_languageLabel);
     AddChildTail(&_languageValueLabel);
-    // _sortingLabel.SetText(Localization::Translate("filters"));
-    // AddChildTail(&_filtersLabel);
+    AddChildTail(&_optionListRow0);
+    AddChildTail(&_optionListRow1);
+    AddChildTail(&_optionListRow2);
+    AddChildTail(&_optionListRow3);
+    AddChildTail(&_optionListRow4);
+    AddChildTail(&_optionListRow5);
+    AddChildTail(&_optionListRow6);
+
+    _themeValueLabel.SetEllipsis(true);
+    _languageValueLabel.SetEllipsis(true);
+    _optionListRow0.SetEllipsis(true);
+    _optionListRow1.SetEllipsis(true);
+    _optionListRow2.SetEllipsis(true);
+    _optionListRow3.SetEllipsis(true);
+    _optionListRow4.SetEllipsis(true);
+    _optionListRow5.SetEllipsis(true);
+    _optionListRow6.SetEllipsis(true);
 
     for (auto& layoutOption : _layoutOptions)
     {
@@ -127,32 +139,44 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     UpdateLanguageUI();
 }
 
-    // for (auto& filterOption : _filterOptions)
-    // {
-    //     filterOption = CreateFilterOptionIconButton();
-    //     AddChildTail(&filterOption);
-    // }
+void DisplaySettingsBottomSheetView::RefreshLocalizedLabelTexts()
+{
+    _titleLabel.SetText(Localization::Translate("display_settings"));
+    _layoutLabel.SetText(Localization::Translate("layout"));
+    _sortingLabel.SetText(Localization::Translate("sorting"));
+    _themeLabel.SetText(Localization::Translate("theme"));
+    _languageLabel.SetText(Localization::Translate("language"));
+}
 
-    // _filterOptions[0].SetState(IconButtonView::State::ToggleSelected);
+void DisplaySettingsBottomSheetView::SetMainRowsVisible(bool visible)
+{
+    int hiddenY = HIDDEN_VIEW_Y;
+    _layoutLabel.SetPosition(LAYOUT_LABEL_X, visible ? _position.y + LAYOUT_LABEL_Y : hiddenY);
+    _sortingLabel.SetPosition(SORTING_LABEL_X, visible ? _position.y + SORTING_LABEL_Y : hiddenY);
+
+    if (visible)
+    {
+        UpdateThemeUI();
+        UpdateLanguageUI();
+        return;
+    }
+
+    _themeLabel.SetPosition(THEME_LABEL_X, hiddenY);
+    _themeValueLabel.SetPosition(THEME_VALUE_X, hiddenY);
+    _languageLabel.SetPosition(LANGUAGE_LABEL_X, hiddenY);
+    _languageValueLabel.SetPosition(LANGUAGE_VALUE_X, hiddenY);
+}
 
 void DisplaySettingsBottomSheetView::ChangeLanguage(int newIdx)
 {
     EnsureLanguagesLoaded();
     if (_languageCount <= 0)
         return;
+    if (newIdx < 0 || newIdx >= _languageCount)
+        return;
 
     _selectedLanguageIdx = newIdx;
-    _appSettingsService->GetAppSettings().language = _languageEntries[_selectedLanguageIdx].fileName.GetString();
-    _pendingLanguageName = _languageEntries[_selectedLanguageIdx].fileName;
-    _settingsDirty = true;
-    _languageSettleCounter = kSettleFrames;
-    Localization::Initialize(_appSettingsService);
-    UpdateLanguageUI();
-    _titleLabel.SetText(Localization::Translate("display_settings"));
-    _layoutLabel.SetText(Localization::Translate("layout"));
-    _sortingLabel.SetText(Localization::Translate("sorting"));
-    _themeLabel.SetText(Localization::Translate("theme"));
-    _languageLabel.SetText(Localization::Translate("language"));
+    SyncOptionListScroll();
 }
 
 void DisplaySettingsBottomSheetView::EnsureThemesLoaded()
@@ -173,7 +197,7 @@ void DisplaySettingsBottomSheetView::EnsureThemesLoaded()
         }
     }
 
-    _pendingThemeName = _themeNames[_selectedThemeIdx];
+    SyncOptionListScroll();
     UpdateThemeUI();
 }
 
@@ -202,12 +226,7 @@ void DisplaySettingsBottomSheetView::LoadThemes()
         }
     }
 
-    if (_themeCount == 0)
-    {
-        _themeNames[0] = "material";
-        _themeCount = 1;
-    }
-    else
+    if (_themeCount > 0 && _themeCount < kMaxThemeCount)
     {
         _themeNames[_themeCount++] = "RANDOM";
     }
@@ -217,12 +236,7 @@ void DisplaySettingsBottomSheetView::LoadLanguages()
 {
     _languageCount = 0;
     Directory directory;
-    if (directory.Open("/_pico/extras/translations") != FR_OK)
-    {
-        _languageEntries[0].fileName = "English";
-        _languageCount = 1;
-    }
-    else
+    if (directory.Open("/_pico/extras/translations") == FR_OK)
     {
         FILINFO fileInfo;
         while (true)
@@ -257,14 +271,6 @@ void DisplaySettingsBottomSheetView::LoadLanguages()
             _languageCount++;
         }
     }
-
-    // If no languages found, add a default English entry
-    if (_languageCount == 0)
-    {
-        _languageEntries[0].fileName = "English";
-        StringUtil::Copy(_languageEntries[0].displayName, u"English", 64);
-        _languageCount = 1;
-    }
 }
 
 void DisplaySettingsBottomSheetView::EnsureLanguagesLoaded()
@@ -285,7 +291,7 @@ void DisplaySettingsBottomSheetView::EnsureLanguagesLoaded()
         }
     }
 
-    _pendingLanguageName = _languageEntries[_selectedLanguageIdx].fileName;
+    SyncOptionListScroll();
     UpdateLanguageUI();
 }
 
@@ -294,44 +300,245 @@ void DisplaySettingsBottomSheetView::ChangeTheme(int newIdx)
     EnsureThemesLoaded();
     if (_themeCount <= 0)
         return;
-
-    _selectedThemeIdx = newIdx;
-    _pendingThemeName = _themeNames[_selectedThemeIdx];
-    _themeSettleCounter = kSettleFrames;
-    UpdateThemeUI();
-}
-
-void DisplaySettingsBottomSheetView::ApplyTheme()
-{
-    if (strcasecmp(_pendingThemeName.GetString(), _appliedThemeName.GetString()) == 0)
+    if (newIdx < 0 || newIdx >= _themeCount)
         return;
 
+    _selectedThemeIdx = newIdx;
+    SyncOptionListScroll();
+}
+
+void DisplaySettingsBottomSheetView::CommitThemeSelection(bool saveNow)
+{
+    EnsureThemesLoaded();
+    if (_themeCount <= 0)
+    {
+        if (saveNow)
+            SaveIfDirty();
+        return;
+    }
+
+    const char* selectedTheme = _themeNames[_selectedThemeIdx].GetString();
+    if (strcasecmp(_pendingThemeName.GetString(), selectedTheme) != 0)
+    {
+        _pendingThemeName = selectedTheme;
+        _appSettingsService->GetAppSettings().theme = selectedTheme;
+        _settingsDirty = true;
+    }
+
+    if (saveNow)
+        SaveIfDirty();
+}
+
+void DisplaySettingsBottomSheetView::SavePendingThemeIfNeeded()
+{
+    if (_themeSettleCounter > 0)
+    {
+        _themeSettleCounter = 0;
+        SaveIfDirty();
+    }
+}
+
+void DisplaySettingsBottomSheetView::ApplyThemeSelection()
+{
+    CommitThemeSelection(true);
     _themeSettleCounter = 0;
-    _appSettingsService->GetAppSettings().theme = _pendingThemeName.GetString();
-    _settingsDirty = true;
-    SaveIfDirty();
+    if (strcasecmp(_appliedThemeName.GetString(), _pendingThemeName.GetString()) == 0)
+        return;
+
     ReleaseLazyLists();
     _viewModel->RequestThemeReload();
     _viewModel->Close();
+}
+
+void DisplaySettingsBottomSheetView::CommitLanguageSelection(bool saveNow)
+{
+    EnsureLanguagesLoaded();
+    if (_languageCount <= 0)
+    {
+        if (saveNow)
+            SaveIfDirty();
+        return;
+    }
+
+    const char* selectedLanguage = _languageEntries[_selectedLanguageIdx].fileName.GetString();
+    if (strcasecmp(_pendingLanguageName.GetString(), selectedLanguage) != 0)
+    {
+        _pendingLanguageName = selectedLanguage;
+        _appSettingsService->GetAppSettings().language = selectedLanguage;
+        Localization::Initialize(_appSettingsService);
+        RefreshLocalizedLabelTexts();
+        _settingsDirty = true;
+    }
+
+    if (saveNow)
+        SaveIfDirty();
+}
+
+void DisplaySettingsBottomSheetView::SavePendingLanguageIfNeeded()
+{
+    if (_languageSettleCounter > 0)
+    {
+        _languageSettleCounter = 0;
+        SaveIfDirty();
+    }
+}
+
+void DisplaySettingsBottomSheetView::SavePendingSelections()
+{
+    SavePendingThemeIfNeeded();
+    SavePendingLanguageIfNeeded();
 }
 
 void DisplaySettingsBottomSheetView::UpdateThemeUI()
 {
     _themeLabel.SetPosition(THEME_LABEL_X, _position.y + THEME_LABEL_Y);
     _themeValueLabel.SetPosition(THEME_VALUE_X, _position.y + THEME_LABEL_Y);
-    _themeValueLabel.SetText(_themesLoaded
-        ? _themeNames[_selectedThemeIdx].GetString()
-        : _pendingThemeName.GetString());
+    _themeValueLabel.SetText(_pendingThemeName.GetString());
 }
 
 void DisplaySettingsBottomSheetView::UpdateLanguageUI()
 {
     _languageLabel.SetPosition(LANGUAGE_LABEL_X, _position.y + LANGUAGE_LABEL_Y);
     _languageValueLabel.SetPosition(LANGUAGE_VALUE_X, _position.y + LANGUAGE_LABEL_Y);
-    if (_languagesLoaded && _languageCount > 0)
-        _languageValueLabel.SetText(_languageEntries[_selectedLanguageIdx].displayName);
-    else
-        _languageValueLabel.SetText(_pendingLanguageName.GetString());
+    _languageValueLabel.SetText(_pendingLanguageName.GetString());
+}
+
+void DisplaySettingsBottomSheetView::CommitActiveOptionListSelectionAndClose()
+{
+    switch (_activeOptionList)
+    {
+        case OptionListKind::Theme:
+            _themeSettleCounter = 0;
+            CommitThemeSelection(true);
+            break;
+        case OptionListKind::Language:
+            _languageSettleCounter = 0;
+            CommitLanguageSelection(true);
+            break;
+        default:
+            return;
+    }
+
+    CloseOptionList();
+}
+
+Label2DView* DisplaySettingsBottomSheetView::GetOptionListRow(int visRow)
+{
+    switch (visRow)
+    {
+        case 0: return &_optionListRow0;
+        case 1: return &_optionListRow1;
+        case 2: return &_optionListRow2;
+        case 3: return &_optionListRow3;
+        case 4: return &_optionListRow4;
+        case 5: return &_optionListRow5;
+        case 6: return &_optionListRow6;
+        default: return &_optionListRow0;
+    }
+}
+
+int DisplaySettingsBottomSheetView::GetActiveOptionListCount() const
+{
+    switch (_activeOptionList)
+    {
+        case OptionListKind::Theme:
+            return _themeCount;
+        case OptionListKind::Language:
+            return _languageCount;
+        default:
+            return 0;
+    }
+}
+
+int DisplaySettingsBottomSheetView::GetActiveOptionListSelectedIndex() const
+{
+    switch (_activeOptionList)
+    {
+        case OptionListKind::Theme:
+            return _selectedThemeIdx;
+        case OptionListKind::Language:
+            return _selectedLanguageIdx;
+        default:
+            return 0;
+    }
+}
+
+void DisplaySettingsBottomSheetView::SyncOptionListScroll()
+{
+    if (_activeOptionList == OptionListKind::None)
+    {
+        _optionListScroll = 0;
+        return;
+    }
+
+    int count = GetActiveOptionListCount();
+    if (count <= OPTION_LIST_VISIBLE_ROWS)
+    {
+        _optionListScroll = 0;
+        return;
+    }
+
+    int selected = GetActiveOptionListSelectedIndex();
+    _optionListScroll = selected - (OPTION_LIST_VISIBLE_ROWS / 2);
+    if (_optionListScroll < 0)
+        _optionListScroll = 0;
+
+    int maxScroll = count - OPTION_LIST_VISIBLE_ROWS;
+    if (_optionListScroll > maxScroll)
+        _optionListScroll = maxScroll;
+}
+
+void DisplaySettingsBottomSheetView::OpenOptionList(OptionListKind kind)
+{
+    if (kind == OptionListKind::Theme)
+        EnsureThemesLoaded();
+    else if (kind == OptionListKind::Language)
+        EnsureLanguagesLoaded();
+
+    _activeOptionList = kind;
+    SyncOptionListScroll();
+}
+
+void DisplaySettingsBottomSheetView::CloseOptionList()
+{
+    _activeOptionList = OptionListKind::None;
+    _optionListScroll = 0;
+}
+
+void DisplaySettingsBottomSheetView::UpdateOptionListUI()
+{
+    if (_activeOptionList == OptionListKind::None)
+    {
+        for (int visRow = 0; visRow < OPTION_LIST_VISIBLE_ROWS; ++visRow)
+        {
+            auto* row = GetOptionListRow(visRow);
+            row->SetPosition(OPTION_LIST_ROW_X, HIDDEN_VIEW_Y);
+            row->SetText("");
+        }
+        return;
+    }
+
+    int count = GetActiveOptionListCount();
+    int selectedIdx = GetActiveOptionListSelectedIndex();
+    for (int visRow = 0; visRow < OPTION_LIST_VISIBLE_ROWS; ++visRow)
+    {
+        int optionIdx = _optionListScroll + visRow;
+        auto* row = GetOptionListRow(visRow);
+        if (optionIdx < count)
+        {
+            int xOffset = optionIdx == selectedIdx ? OPTION_LIST_FOCUS_SHIFT_X : 0;
+            row->SetPosition(OPTION_LIST_ROW_X + xOffset, _position.y + OPTION_LIST_ROW_Y + visRow * OPTION_LIST_ROW_STEP);
+            if (_activeOptionList == OptionListKind::Theme)
+                row->SetText(_themeNames[optionIdx].GetString());
+            else
+                row->SetText(_languageEntries[optionIdx].displayName);
+        }
+        else
+        {
+            row->SetPosition(OPTION_LIST_ROW_X, HIDDEN_VIEW_Y);
+            row->SetText("");
+        }
+    }
 }
 
 void DisplaySettingsBottomSheetView::ReleaseLazyLists()
@@ -345,6 +552,7 @@ void DisplaySettingsBottomSheetView::ReleaseLazyLists()
     _languageCount = 0;
     _selectedLanguageIdx = 0;
     _languageSettleCounter = 0;
+    CloseOptionList();
 }
 
 IconButton2DView DisplaySettingsBottomSheetView::CreateLayoutOptionIconButton()
@@ -383,18 +591,6 @@ IconButton2DView DisplaySettingsBottomSheetView::CreateSortOptionIconButton()
     return sortOption;
 }
 
-// IconButtonView DisplaySettingsBottomSheetView::CreateFilterOptionIconButton()
-// {
-//     IconButtonView filterOption
-//     {
-//         IconButtonView::Type::Tonal,
-//         IconButtonView::State::ToggleUnselected,
-//         md::sys::color::surfaceContainerLow,
-//         _materialColorScheme
-//     };
-//     return filterOption;
-// }
-
 void DisplaySettingsBottomSheetView::InitVram(const VramContext& vramContext)
 {
     BottomSheetView::InitVram(vramContext);
@@ -414,77 +610,77 @@ void DisplaySettingsBottomSheetView::InitVram(const VramContext& vramContext)
         // sort options
         _sortOptions[0].SetIconVramOffset(LoadIcon(*objVramManager, sortNameAscendingIconTiles, sortNameAscendingIconTilesLen));
         _sortOptions[1].SetIconVramOffset(LoadIcon(*objVramManager, sortNameDescendingIconTiles, sortNameDescendingIconTilesLen));
-        // _sortOptions[2].SetIconVramOffset(LoadIcon(objVramManager, recentIconTiles, recentIconTilesLen));
-
-        // filter options
-        // _filterOptions[0].SetIconVramOffset(LoadIcon(objVramManager, gamesIconTiles, gamesIconTilesLen));
-        // _filterOptions[1].SetIconVramOffset(LoadIcon(objVramManager, picturesIconTiles, picturesIconTilesLen));
-        // _filterOptions[2].SetIconVramOffset(LoadIcon(objVramManager, musicIconTiles, musicIconTilesLen));
-        // _filterOptions[3].SetIconVramOffset(LoadIcon(objVramManager, moviesIconTiles, moviesIconTilesLen));
-        // _filterOptions[4].SetIconVramOffset(LoadIcon(objVramManager, unknownIconTiles, unknownIconTilesLen));
     }
 }
 
 void DisplaySettingsBottomSheetView::UpdateLabels()
 {
     _titleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
-    _layoutLabel.SetPosition(LAYOUT_LABEL_X, _position.y + LAYOUT_LABEL_Y);
-    _sortingLabel.SetPosition(SORTING_LABEL_X, _position.y + SORTING_LABEL_Y);
-    // _filtersLabel.SetPosition(FILTERS_LABEL_X, _position.y + FILTERS_LABEL_Y);
-    UpdateThemeUI();
-    UpdateLanguageUI();
+
+    if (_activeOptionList == OptionListKind::None)
+    {
+        _titleLabel.SetText(Localization::Translate("display_settings"));
+        SetMainRowsVisible(true);
+    }
+    else
+    {
+        _titleLabel.SetText(_activeOptionList == OptionListKind::Theme
+            ? "Theme Selector"
+            : "Language Selector");
+        SetMainRowsVisible(false);
+    }
+
+    UpdateOptionListUI();
+}
+
+void DisplaySettingsBottomSheetView::UpdateActionButtons()
+{
+    if (!IsOptionListActive())
+    {
+        auto selectedDisplayMode = _viewModel->GetRomBrowserDisplayMode();
+        int x = 70;
+        u32 idx = 0;
+        for (auto& layoutOption : _layoutOptions)
+        {
+            layoutOption.SetPosition(x + 25, _position.y + 38);
+            layoutOption.SetState(sRomBrowserDisplayModes[idx] == selectedDisplayMode
+                ? IconButtonView::State::ToggleSelected
+                : IconButtonView::State::ToggleUnselected);
+            x += 32;
+            idx++;
+        }
+        auto selectedSortMode = _viewModel->GetRomBrowserSortMode();
+        x = 70;
+        idx = 0;
+        for (auto& sortOption : _sortOptions)
+        {
+            sortOption.SetPosition(x + 25, _position.y + 70);
+            sortOption.SetState(sRomBrowserSortModes[idx] == selectedSortMode
+                ? IconButtonView::State::ToggleSelected
+                : IconButtonView::State::ToggleUnselected);
+            x += 32;
+            idx++;
+        }
+        return;
+    }
+
+    for (auto& layoutOption : _layoutOptions)
+        layoutOption.SetPosition(-64, HIDDEN_VIEW_Y);
+    for (auto& sortOption : _sortOptions)
+        sortOption.SetPosition(-64, HIDDEN_VIEW_Y);
 }
 
 void DisplaySettingsBottomSheetView::Update()
 {
     BottomSheetView::Update();
 
-    if (_themeSettleCounter > 0)
-    {
-        if (--_themeSettleCounter == 0)
-        {
-            _appSettingsService->GetAppSettings().theme = _pendingThemeName.GetString();
-            _settingsDirty = true;
-            SaveIfDirty();
-        }
-    }
-    if (_languageSettleCounter > 0)
-    {
-        if (--_languageSettleCounter == 0)
-            SaveIfDirty();
-    }
+    if (_themeSettleCounter > 0 && --_themeSettleCounter == 0)
+        SaveIfDirty();
+    if (_languageSettleCounter > 0 && --_languageSettleCounter == 0)
+        SaveIfDirty();
 
     UpdateLabels();
-    auto selectedDisplayMode = _viewModel->GetRomBrowserDisplayMode();
-    int x = 70;
-    u32 idx = 0;
-    for (auto& layoutOption : _layoutOptions)
-    {
-        layoutOption.SetPosition(x + 25, _position.y + 38);
-        layoutOption.SetState(sRomBrowserDisplayModes[idx] == selectedDisplayMode
-            ? IconButtonView::State::ToggleSelected
-            : IconButtonView::State::ToggleUnselected);
-        x += 32;
-        idx++;
-    }
-    auto selectedSortMode = _viewModel->GetRomBrowserSortMode();
-    x = 70;
-    idx = 0;
-    for (auto& sortOption : _sortOptions)
-    {
-        sortOption.SetPosition(x + 25, _position.y + 70);
-        sortOption.SetState(sRomBrowserSortModes[idx] == selectedSortMode
-            ? IconButtonView::State::ToggleSelected
-            : IconButtonView::State::ToggleUnselected);
-        x += 32;
-        idx++;
-    }
-    // x = 70;
-    // for (auto& filterOption : _filterOptions)
-    // {
-    //     filterOption.SetPosition(x, _position.y + 102);
-    //     x += 32;
-    // }
+    UpdateActionButtons();
 }
 
 void DisplaySettingsBottomSheetView::Draw(GraphicsContext& graphicsContext)
@@ -498,8 +694,6 @@ void DisplaySettingsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _layoutLabel.SetForegroundColor(_materialColorScheme->onSurfaceVariant);
         _sortingLabel.SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
         _sortingLabel.SetForegroundColor(_materialColorScheme->onSurfaceVariant);
-        // _filtersLabel.SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
-        // _filtersLabel.SetForegroundColor(_materialColorScheme->onSurfaceVariant);
         _themeLabel.SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
         _themeLabel.SetForegroundColor(_materialColorScheme->onSurfaceVariant);
         bool themeFocused = _themeValueLabel.IsFocused();
@@ -518,6 +712,23 @@ void DisplaySettingsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _languageValueLabel.SetForegroundColor(langFocused
             ? _materialColorScheme->GetColor(md::sys::color::onSecondaryContainer)
             : _materialColorScheme->onSurfaceVariant);
+
+        int activeCount = GetActiveOptionListCount();
+        int selectedIdx = GetActiveOptionListSelectedIndex();
+        for (int visRow = 0; visRow < OPTION_LIST_VISIBLE_ROWS; ++visRow)
+        {
+            int optionIdx = _optionListScroll + visRow;
+            bool rowSelected = _activeOptionList != OptionListKind::None
+                && optionIdx < activeCount
+                && optionIdx == selectedIdx;
+            auto* row = GetOptionListRow(visRow);
+            row->SetBackgroundColor(rowSelected
+                ? _materialColorScheme->GetColor(md::sys::color::secondaryContainer)
+                : _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
+            row->SetForegroundColor(rowSelected
+                ? _materialColorScheme->GetColor(md::sys::color::onSecondaryContainer)
+                : _materialColorScheme->onSurfaceVariant);
+        }
         BottomSheetView::Draw(graphicsContext);
     }
     graphicsContext.SetPriority(oldPrio);
@@ -536,24 +747,52 @@ void DisplaySettingsBottomSheetView::SaveIfDirty()
 bool DisplaySettingsBottomSheetView::HandleInput(
     const InputProvider& inputProvider, FocusManager& focusManager)
 {
+    (void)focusManager;
+
     if (_themeValueLabel.IsFocused())
         EnsureThemesLoaded();
     if (_languageValueLabel.IsFocused())
         EnsureLanguagesLoaded();
 
-    if (_themeValueLabel.IsFocused() && inputProvider.Triggered(InputKey::A))
+    if (inputProvider.Triggered(InputKey::Select))
     {
-        ApplyTheme();
-        return true;
+        if (_activeOptionList != OptionListKind::None)
+            return true;
+
+        if (_themeValueLabel.IsFocused())
+        {
+            OpenOptionList(OptionListKind::Theme);
+            return true;
+        }
+        if (_languageValueLabel.IsFocused())
+        {
+            OpenOptionList(OptionListKind::Language);
+            return true;
+        }
     }
+
+    if (inputProvider.Triggered(InputKey::A))
+    {
+        if (IsOptionListActive())
+        {
+            CommitActiveOptionListSelectionAndClose();
+            return true;
+        }
+        if (_themeValueLabel.IsFocused())
+        {
+            ApplyThemeSelection();
+            return true;
+        }
+    }
+
     if (inputProvider.Triggered(InputKey::B))
     {
-        if (_themeSettleCounter > 0)
+        if (IsOptionListActive())
         {
-            _themeSettleCounter = 0;
-            _appSettingsService->GetAppSettings().theme = _pendingThemeName.GetString();
-            _settingsDirty = true;
+            CommitActiveOptionListSelectionAndClose();
+            return true;
         }
+        SavePendingSelections();
         SaveIfDirty();
         ReleaseLazyLists();
         _viewModel->Close();
@@ -564,89 +803,59 @@ bool DisplaySettingsBottomSheetView::HandleInput(
 
 void DisplaySettingsBottomSheetView::OnDismissed()
 {
-    if (_themeSettleCounter > 0)
-    {
-        _themeSettleCounter = 0;
-        _appSettingsService->GetAppSettings().theme = _pendingThemeName.GetString();
-        _settingsDirty = true;
-    }
+    SavePendingSelections();
     SaveIfDirty();
     ReleaseLazyLists();
     _viewModel->Close();
 }
 
-bool DisplaySettingsBottomSheetView::HandleTouch(const TouchEvent& event, FocusManager& focusManager)
+bool DisplaySettingsBottomSheetView::HandleOptionListTouch(
+    const TouchEvent& event, FocusManager& focusManager)
 {
-    if (event.type == TouchEventType::Down)
-    {
-        _themeLongPressConsumed = false;
+    if (!IsOptionListActive())
         return false;
-    }
 
-    if (event.type == TouchEventType::Move)
+    int count = GetActiveOptionListCount();
+    for (int visRow = 0; visRow < OPTION_LIST_VISIBLE_ROWS; ++visRow)
     {
-        if (!_themeLongPressConsumed &&
-            event.holdFrames >= 30 &&
-            _themeValueLabel.GetBounds().Contains(event.startPosition) &&
-            _themeValueLabel.GetBounds().Contains(event.position))
-        {
-            focusManager.Focus(&_themeValueLabel);
-            ApplyTheme();
-            _themeLongPressConsumed = true;
-            return true;
-        }
+        int optionIdx = _optionListScroll + visRow;
+        if (optionIdx >= count)
+            break;
 
-        for (u32 i = 0; i < _layoutOptions.size(); i++)
+        auto* row = GetOptionListRow(visRow);
+        if (!row->GetBounds().Contains(event.position))
+            continue;
+
+        if (_activeOptionList == OptionListKind::Theme)
         {
-            if (_layoutOptions[i].GetBounds().Contains(event.position))
-            {
-                focusManager.Focus(&_layoutOptions[i]);
-                return true;
-            }
-        }
-        for (u32 i = 0; i < _sortOptions.size(); i++)
-        {
-            if (_sortOptions[i].GetBounds().Contains(event.position))
-            {
-                focusManager.Focus(&_sortOptions[i]);
-                return true;
-            }
-        }
-        if (_themeValueLabel.GetBounds().Contains(event.position))
-        {
-            EnsureThemesLoaded();
             focusManager.Focus(&_themeValueLabel);
-            return true;
+            ChangeTheme(optionIdx);
         }
-        if (_languageValueLabel.GetBounds().Contains(event.position))
+        else
         {
-            EnsureLanguagesLoaded();
             focusManager.Focus(&_languageValueLabel);
-            return true;
+            ChangeLanguage(optionIdx);
         }
-        return false;
-    }
-
-    if (_themeLongPressConsumed)
-    {
-        if (event.type == TouchEventType::Up)
-            _themeLongPressConsumed = false;
         return true;
     }
 
+    return false;
+}
+
+bool DisplaySettingsBottomSheetView::HandleTouch(const TouchEvent& event, FocusManager& focusManager)
+{
     if (event.type != TouchEventType::Up || event.holdFrames > 24)
         return false;
 
-    int deltaX = event.position.x - event.startPosition.x;
-    int deltaY = event.position.y - event.startPosition.y;
-    int absDeltaX = deltaX < 0 ? -deltaX : deltaX;
-    int absDeltaY = deltaY < 0 ? -deltaY : deltaY;
-    bool isHorizontalSwipe = absDeltaX >= 20 && absDeltaY <= 24;
+    if (HandleOptionListTouch(event, focusManager))
+        return true;
 
     for (u32 i = 0; i < _layoutOptions.size(); i++)
     {
         if (_layoutOptions[i].GetBounds().Contains(event.position))
         {
+            SavePendingSelections();
+            CloseOptionList();
             focusManager.Focus(&_layoutOptions[i]);
             _viewModel->SetRomBrowserDisplayMode(sRomBrowserDisplayModes[i]);
             return true;
@@ -657,6 +866,8 @@ bool DisplaySettingsBottomSheetView::HandleTouch(const TouchEvent& event, FocusM
     {
         if (_sortOptions[i].GetBounds().Contains(event.position))
         {
+            SavePendingSelections();
+            CloseOptionList();
             focusManager.Focus(&_sortOptions[i]);
             _viewModel->SetRomBrowserSortMode(sRomBrowserSortModes[i]);
             return true;
@@ -665,54 +876,111 @@ bool DisplaySettingsBottomSheetView::HandleTouch(const TouchEvent& event, FocusM
 
     if (_themeValueLabel.GetBounds().Contains(event.position))
     {
-        EnsureThemesLoaded();
-        if (_themeCount <= 0)
-            return true;
-
+        SavePendingSelections();
         focusManager.Focus(&_themeValueLabel);
-        int newIdx;
-        if (isHorizontalSwipe)
-        {
-            newIdx = (deltaX > 0)
-                ? (_selectedThemeIdx - 1 + _themeCount) % _themeCount
-                : (_selectedThemeIdx + 1) % _themeCount;
-        }
-        else
-        {
-            newIdx = (_selectedThemeIdx + 1) % _themeCount;
-        }
-        ChangeTheme(newIdx);
         return true;
     }
 
     if (_languageValueLabel.GetBounds().Contains(event.position))
     {
-        EnsureLanguagesLoaded();
-        if (_languageCount <= 0)
-            return true;
-
+        SavePendingSelections();
         focusManager.Focus(&_languageValueLabel);
-        int newIdx;
-        if (isHorizontalSwipe)
-        {
-            newIdx = (deltaX > 0)
-                ? (_selectedLanguageIdx - 1 + _languageCount) % _languageCount
-                : (_selectedLanguageIdx + 1) % _languageCount;
-        }
-        else
-        {
-            newIdx = (_selectedLanguageIdx + 1) % _languageCount;
-        }
-        ChangeLanguage(newIdx);
         return true;
     }
 
     return false;
 }
 
+View* DisplaySettingsBottomSheetView::MoveThemeFocus(FocusMoveDirection direction)
+{
+    EnsureThemesLoaded();
+
+    if (_activeOptionList == OptionListKind::Theme)
+    {
+        if (_themeCount <= 0)
+            return &_themeValueLabel;
+        if (direction == FocusMoveDirection::Left || direction == FocusMoveDirection::Up)
+            ChangeTheme((_selectedThemeIdx - 1 + _themeCount) % _themeCount);
+        else if (direction == FocusMoveDirection::Right || direction == FocusMoveDirection::Down)
+            ChangeTheme((_selectedThemeIdx + 1) % _themeCount);
+        return &_themeValueLabel;
+    }
+
+    if (direction == FocusMoveDirection::Left || direction == FocusMoveDirection::Right)
+    {
+        if (_themeCount <= 0)
+            return &_themeValueLabel;
+
+        int newIdx = direction == FocusMoveDirection::Left
+            ? (_selectedThemeIdx - 1 + _themeCount) % _themeCount
+            : (_selectedThemeIdx + 1) % _themeCount;
+        ChangeTheme(newIdx);
+        CommitThemeSelection(false);
+        _themeSettleCounter = kSettleFrames;
+        return &_themeValueLabel;
+    }
+    if (direction == FocusMoveDirection::Up)
+    {
+        SavePendingThemeIfNeeded();
+        return &_sortOptions[0];
+    }
+    if (direction == FocusMoveDirection::Down)
+    {
+        SavePendingThemeIfNeeded();
+        EnsureLanguagesLoaded();
+        return &_languageValueLabel;
+    }
+
+    return nullptr;
+}
+
+View* DisplaySettingsBottomSheetView::MoveLanguageFocus(FocusMoveDirection direction)
+{
+    EnsureLanguagesLoaded();
+
+    if (_activeOptionList == OptionListKind::Language)
+    {
+        if (_languageCount <= 0)
+            return &_languageValueLabel;
+        if (direction == FocusMoveDirection::Left || direction == FocusMoveDirection::Up)
+            ChangeLanguage((_selectedLanguageIdx - 1 + _languageCount) % _languageCount);
+        else if (direction == FocusMoveDirection::Right || direction == FocusMoveDirection::Down)
+            ChangeLanguage((_selectedLanguageIdx + 1) % _languageCount);
+        return &_languageValueLabel;
+    }
+
+    if (direction == FocusMoveDirection::Left || direction == FocusMoveDirection::Right)
+    {
+        if (_languageCount <= 0)
+            return &_languageValueLabel;
+
+        int newIdx = direction == FocusMoveDirection::Left
+            ? (_selectedLanguageIdx - 1 + _languageCount) % _languageCount
+            : (_selectedLanguageIdx + 1) % _languageCount;
+        ChangeLanguage(newIdx);
+        CommitLanguageSelection(false);
+        _languageSettleCounter = kSettleFrames;
+        return &_languageValueLabel;
+    }
+    if (direction == FocusMoveDirection::Up)
+    {
+        SavePendingLanguageIfNeeded();
+        EnsureThemesLoaded();
+        return &_themeValueLabel;
+    }
+    if (direction == FocusMoveDirection::Down)
+    {
+        SavePendingLanguageIfNeeded();
+        return &_layoutOptions[0];
+    }
+
+    return nullptr;
+}
+
 View* DisplaySettingsBottomSheetView::MoveFocus(View* currentFocus,
     FocusMoveDirection direction, View* source)
 {
+    (void)source;
     int idx = 0;
     for (auto& layoutOption : _layoutOptions)
     {
@@ -735,7 +1003,7 @@ View* DisplaySettingsBottomSheetView::MoveFocus(View* currentFocus,
                 EnsureLanguagesLoaded();
                 return &_languageValueLabel;
             }
-            else //if (direction == FocusMoveDirection::Down)
+            else
             {
                 if (idx >= (int)_sortOptions.size())
                     idx = _sortOptions.size() - 1;
@@ -767,7 +1035,7 @@ View* DisplaySettingsBottomSheetView::MoveFocus(View* currentFocus,
                     idx = _layoutOptions.size() - 1;
                 return &_layoutOptions[idx];
             }
-            else //if (direction == FocusMoveDirection::Down)
+            else
             {
                 EnsureThemesLoaded();
                 return &_themeValueLabel;
@@ -775,99 +1043,13 @@ View* DisplaySettingsBottomSheetView::MoveFocus(View* currentFocus,
         }
         idx++;
     }
-    idx = 0;
     if (currentFocus == &_themeValueLabel)
-    {
-        EnsureThemesLoaded();
-        if (_themeCount <= 0)
-            return &_themeValueLabel;
-
-        if (direction == FocusMoveDirection::Left)
-        {
-            int newIdx = (_selectedThemeIdx - 1 + _themeCount) % _themeCount;
-            ChangeTheme(newIdx);
-            return &_themeValueLabel;
-        }
-        if (direction == FocusMoveDirection::Right)
-        {
-            int newIdx = (_selectedThemeIdx + 1) % _themeCount;
-            ChangeTheme(newIdx);
-            return &_themeValueLabel;
-        }
-        if (direction == FocusMoveDirection::Up)
-            return &_sortOptions[0];
-        if (direction == FocusMoveDirection::Down)
-        {
-            EnsureLanguagesLoaded();
-            return &_languageValueLabel;
-        }
-    }
-    idx = 0;
+        return MoveThemeFocus(direction);
     if (currentFocus == &_languageValueLabel)
-    {
-        EnsureLanguagesLoaded();
-        if (_languageCount <= 0)
-            return &_languageValueLabel;
+        return MoveLanguageFocus(direction);
 
-        if (direction == FocusMoveDirection::Left)
-        {
-            int newIdx = (_selectedLanguageIdx - 1 + _languageCount) % _languageCount;
-            ChangeLanguage(newIdx);
-            return &_languageValueLabel;
-        }
-        if (direction == FocusMoveDirection::Right)
-        {
-            int newIdx = (_selectedLanguageIdx + 1) % _languageCount;
-            ChangeLanguage(newIdx);
-            return &_languageValueLabel;
-        }
-        if (direction == FocusMoveDirection::Up)
-        {
-            EnsureThemesLoaded();
-            return &_themeValueLabel;
-        }
-        if (direction == FocusMoveDirection::Down)
-        {
-            if (idx >= (int)_layoutOptions.size())
-                idx = _layoutOptions.size() - 1;
-            return &_layoutOptions[idx];
-        }
-    }
     return nullptr;
 }
-
-        // idx = 0;
-    // for (auto& filterOption : _filterOptions)
-    // {
-    //     if (currentFocus == &filterOption)
-    //     {
-    //         if (direction == FocusMoveDirection::Left)
-    //         {
-    //             if (--idx < 0)
-    //                 idx += _filterOptions.size();
-    //             return &_filterOptions[idx];
-    //         }
-    //         else if (direction == FocusMoveDirection::Right)
-    //         {
-    //             if (++idx >= (int)_filterOptions.size())
-    //                 idx = 0;
-    //             return &_filterOptions[idx];
-    //         }
-    //         else if (direction == FocusMoveDirection::Up)
-    //         {
-    //             if (idx >= (int)_sortOptions.size())
-    //                 idx = _sortOptions.size() - 1;
-    //             return &_sortOptions[idx];
-    //         }
-    //         else //if (direction == FocusMoveDirection::Down)
-    //         {
-    //             if (idx >= (int)_layoutOptions.size())
-    //                 idx = _layoutOptions.size() - 1;
-    //             return &_layoutOptions[idx];
-    //         }
-    //     }
-    //     idx++;
-    // }
 
 void DisplaySettingsBottomSheetView::SetGraphics(
     const IconButton2DView::VramToken& iconButtonVramToken)
@@ -876,8 +1058,6 @@ void DisplaySettingsBottomSheetView::SetGraphics(
         layoutOption.SetGraphics(iconButtonVramToken);
     for (auto& sortOption : _sortOptions)
         sortOption.SetGraphics(iconButtonVramToken);
-    // for (auto& filterOption : _filterOptions)
-    // filterOption.SetGraphics(iconButtonVramToken);
 }
 
 void DisplaySettingsBottomSheetView::SetIconGraphics(

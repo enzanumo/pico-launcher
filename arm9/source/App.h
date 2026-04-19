@@ -4,6 +4,9 @@
 #include "services/settings/IAppSettingsService.h"
 #include "services/State/AppStateBin.h"
 #include "services/State/AppStateBinSerializer.h"
+#include "services/Favorites/FavoritesService.h"
+#include "services/Favorites/FavoritesBinSerializer.h"
+#include "services/Layout/LayoutService.h"
 #include "bgm/IBgmService.h"
 #include "services/process/IProcess.h"
 #include "gui/SimplePaletteManager.h"
@@ -31,7 +34,6 @@
 #include "romBrowser/views/QuickMenuPresenter.h"
 #include "romBrowser/Theme/Material/MaterialThemeFileIconFactory.h"
 #include "romBrowser/RomBrowserController.h"
-#include "services/Layout/LayoutService.h"
 #include "DialogPresenter.h"
 #include "themes/ITheme.h"
 #include "core/SharedPtr.h"
@@ -69,9 +71,9 @@ private:
     Rgb6Palette _rgb6Palette;
     Animator<int> _fadeAnimator;
 
-    TaskQueue<32, 32> _ioTaskQueue;
+    TaskQueue<32, sizeof(TaskBase) + 32> _ioTaskQueue;
     u32 _ioTaskThreadStack[2048 / 4];
-    TaskQueue<32, 32> _bgTaskQueue;
+    TaskQueue<32, sizeof(TaskBase) + 32> _bgTaskQueue;
     u32 _bgTaskThreadStack[2048 / 4];
 
     std::unique_ptr<ITheme> _theme;
@@ -113,7 +115,8 @@ private:
         Cheats,
         DisplaySettings,
         LayoutEditor,
-        DisplayInfo
+        DisplayInfo,
+        Slot2Cartridge
     };
 
     PendingDialog _pendingDialog = PendingDialog::None;
@@ -155,6 +158,8 @@ private:
     void HandleHideDisplayInfoTrigger();
     void HandleShowLayoutEditorTrigger();
     void HandleHideLayoutEditorTrigger();
+    void HandleShowSlot2CartridgeTrigger();
+    void HandleHideSlot2CartridgeTrigger();
     void HandleShowQuickMenuTrigger();
     void HandleHideQuickMenuTrigger();
     void HandleNavigateTrigger();
@@ -188,10 +193,25 @@ private:
     u8 _loadedPrimaryColorB = 0xFF;
     bool _loadedDarkTheme = false;
 
+    struct FirmwareUserSettingsEditState
+    {
+        int requestedField = IRomBrowserController::kNoFirmwareEditRequest;
+    };
+
+    FirmwareUserSettingsEditState _firmwareUserSettingsEditState;
+    void PollFirmwareUserSettingsEditRequest();
+    void PollFirmwareUserSettingsEditResult();
+    void ApplyFirmwareUserSettingsEditResult(int fieldId, const char16_t* text, int len);
+
     static constexpr const char* kStateBinPath = "/_pico/extras/state.bin";
+    static constexpr const char* kFavoritesBinPath = "/_pico/extras/favorites.bin";
 
     AppStateBinSerializer _stateBinSerializer;
+    FavoritesBinSerializer _favoritesBinSerializer;
+    FavoritesService _favoritesService;
 
     void LoadAppStateBin();
     void SaveAppStateBinAsync();
+    void LoadFavoritesBin();
+    void SaveFavoritesBinAsync();
 };

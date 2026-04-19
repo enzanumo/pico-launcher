@@ -41,6 +41,24 @@ DialogPresenter::DialogPresenter(FocusManager* focusManager, StackVramManager* v
     _baseVramState = _vramManager->GetState();
 }
 
+DialogView* DialogPresenter::GetBackdropDialog() const
+{
+    return _underlyingDialog ? _underlyingDialog.get() : _currentDialog.get();
+}
+
+int DialogPresenter::GetDialogVisibleY(const DialogView* dialog) const
+{
+    return dialog && dialog->GetTargetVisibleY() > 0
+        ? dialog->GetTargetVisibleY()
+        : kVisibleY;
+}
+
+int DialogPresenter::GetBackdropY() const
+{
+    const DialogView* backdropDialog = GetBackdropDialog();
+    return backdropDialog ? backdropDialog->GetPosition().y : _yAnimator.GetValue();
+}
+
 void DialogPresenter::ApplyBottomSheetBg(bool visible)
 {
     vu16* bgMap = reinterpret_cast<vu16*>((vu8*)BG_GFX + 0x4000);
@@ -55,10 +73,146 @@ void DialogPresenter::ApplyBottomSheetBg(bool visible)
     }
 }
 
+void DialogPresenter::Draw(GraphicsContext& graphicsContext)
+{
+    if (_underlyingDialog)
+    {
+        int overlayTopY = _yAnimator.GetValue();
+        if (overlayTopY < 0)
+            overlayTopY = 0;
+        else if (overlayTopY > 192)
+            overlayTopY = 192;
+
+        graphicsContext.SetForcedClipArea(Rectangle(0, 0, 256, overlayTopY));
+        _underlyingDialog->Draw(graphicsContext);
+        graphicsContext.ClearForcedClipArea();
+    }
+
+    if (_currentDialog && !_initVram)
+        _currentDialog->Draw(graphicsContext);
+}
+
 void DialogPresenter::ShowDialog(std::unique_ptr<DialogView> dialog)
 {
     if (!_nextDialog)
         _nextDialog = std::move(dialog);
+}
+
+void DialogPresenter::ReplaceDialog(std::unique_ptr<DialogView> dialog)
+{
+    if (!dialog)
+        return;
+
+    _nextDialog = std::move(dialog);
+
+    if (!_currentDialog)
+    {
+        if (_curState != State::Idle)
+        {
+            _curState = State::Idle;
+            _newState = State::Idle;
+            _yAnimator = Animator<int>(kHiddenY);
+        }
+        return;
+    }
+
+    if (_focusManager->IsFocusInside(_currentDialog.get()))
+        _focusManager->Unfocus();
+
+    _touchDraggingDialog = false;
+    _touchCapturedByDialogContent = false;
+    _touchStartYAnimatorValue = 0;
+    _initVram = false;
+
+    const int visibleY = _currentDialog->GetTargetVisibleY() > 0
+        ? _currentDialog->GetTargetVisibleY()
+        : kVisibleY;
+    _currentDialog.reset();
+    _curState = State::Idle;
+    _newState = State::Idle;
+    _yAnimator = Animator<int>(visibleY);
+}
+
+void DialogPresenter::ReplaceDialogImmediately(std::unique_ptr<DialogView> dialog)
+{
+    if (!dialog)
+        return;
+
+    if (_underlyingDialog
+        || (_currentDialog && _curState != State::BottomSheetVisible)
+        || (_currentDialog && _newState != State::BottomSheetVisible)
+        || _nextDialog)
+    {
+        ReplaceDialog(std::move(dialog));
+        return;
+    }
+
+    if (_currentDialog && _focusManager->IsFocusInside(_currentDialog.get()))
+        _focusManager->Unfocus();
+
+    if (!_oldFocus)
+    {
+        _oldFocus = _focusManager->GetCurrentFocus();
+        if (_oldFocus)
+            _oldFocus->SetVisualFocusRetained(true);
+    }
+
+    _touchDraggingDialog = false;
+    _touchCapturedByDialogContent = false;
+    _touchStartYAnimatorValue = 0;
+    _nextDialog.reset();
+
+    _currentDialog = std::move(dialog);
+    _initVram = true;
+
+    _useBottomSheetBg = _currentDialog->UseBottomSheetBackground();
+    _pendingApplyBottomSheetBg = true;
+    _pendingBottomSheetBgVisible = _useBottomSheetBg;
+
+    _scrimTargetBlend = _currentDialog->GetScrimTargetBlend();
+    _scrimAnimator = Animator<int>(_scrimTargetBlend);
+
+    const int visibleY = GetDialogVisibleY(_currentDialog.get());
+    _yAnimator = Animator<int>(visibleY);
+    _currentDialog->SetPosition(_currentDialog->GetPosition().x, visibleY);
+
+    _curState = State::BottomSheetVisible;
+    _newState = State::BottomSheetVisible;
+
+    _currentDialog->Focus(*_focusManager);
+}
+
+void DialogPresenter::ShowDialogOverlay(std::unique_ptr<DialogView> dialog)
+{
+    if (!dialog)
+        return;
+
+    if (_underlyingDialog
+        || !_currentDialog
+        || _curState != State::BottomSheetVisible
+        || _newState != State::BottomSheetVisible
+        || _nextDialog)
+    {
+        ReplaceDialog(std::move(dialog));
+        return;
+    }
+
+    if (_focusManager->IsFocusInside(_currentDialog.get()))
+        _focusManager->Unfocus();
+
+    _touchDraggingDialog = false;
+    _touchCapturedByDialogContent = false;
+    _touchStartYAnimatorValue = 0;
+
+    _underlyingVramState = _vramManager->GetState();
+    _underlyingDialog = std::move(_currentDialog);
+    _currentDialog = std::move(dialog);
+    _initVram = true;
+    _yAnimator = Animator<int>(kHiddenY);
+    _yAnimator.Goto(GetDialogVisibleY(_currentDialog.get()),
+        md::sys::motion::duration::long2,
+        &md::sys::motion::easing::emphasizedDecelerate);
+    _currentDialog->Focus(*_focusManager);
 }
 
 void DialogPresenter::CloseDialog()
@@ -78,13 +232,18 @@ void DialogPresenter::Update()
         {
             case State::BottomSheetVisible:
             {
-                _useBottomSheetBg = _currentDialog->UseBottomSheetBackground();
-                _scrimTargetBlend = _currentDialog->GetScrimTargetBlend();
-                ApplyBottomSheetBg(_useBottomSheetBg);
+                const DialogView* backdropDialog = GetBackdropDialog();
+                _useBottomSheetBg = backdropDialog && backdropDialog->UseBottomSheetBackground();
+                _scrimTargetBlend = backdropDialog
+                    ? backdropDialog->GetScrimTargetBlend()
+                    : 0;
+                _pendingApplyBottomSheetBg = true;
+                _pendingBottomSheetBgVisible = _useBottomSheetBg;
 
                 _scrimAnimator.Goto(_scrimTargetBlend, md::sys::motion::duration::short2,
                     &md::sys::motion::easing::linear);
-                _yAnimator.Goto(kVisibleY, md::sys::motion::duration::long2,
+                _yAnimator.Goto(GetDialogVisibleY(_currentDialog.get()),
+                    md::sys::motion::duration::long2,
                     &md::sys::motion::easing::emphasizedDecelerate);
                 if (!_oldFocus)
                 {
@@ -92,16 +251,20 @@ void DialogPresenter::Update()
                     if (_oldFocus)
                         _oldFocus->SetVisualFocusRetained(true);
                 }
-                _currentDialog->Focus(*_focusManager);
+                if (_currentDialog)
+                    _currentDialog->Focus(*_focusManager);
                 break;
             }
             case State::BottomSheetClosing:
             {
-                _scrimAnimator.Goto(0, md::sys::motion::duration::short4,
-                    &md::sys::motion::easing::emphasizedAccelerate);
+                if (!_underlyingDialog)
+                {
+                    _scrimAnimator.Goto(0, md::sys::motion::duration::short4,
+                        &md::sys::motion::easing::emphasizedAccelerate);
+                }
                 _yAnimator.Goto(kHiddenY, md::sys::motion::duration::short4,
                     &md::sys::motion::easing::emphasizedAccelerate);
-                if (_oldFocus && !_nextDialog)
+                if (!_underlyingDialog && _oldFocus && !_nextDialog)
                 {
                     _focusManager->Focus(_oldFocus);
                     _oldFocus->SetVisualFocusRetained(false);
@@ -141,11 +304,34 @@ void DialogPresenter::Update()
             }
             else
             {
-                _newState = State::Idle;
-                _currentDialog.reset();
+                if (_underlyingDialog)
+                {
+                    _currentDialog.reset();
+                    _currentDialog = std::move(_underlyingDialog);
+                    _vramManager->SetState(_underlyingVramState);
+                    _yAnimator = Animator<int>(GetDialogVisibleY(_currentDialog.get()));
+                    _curState = State::BottomSheetVisible;
+                    _newState = State::BottomSheetVisible;
+                    _touchDraggingDialog = false;
+                    _touchCapturedByDialogContent = false;
+                    _touchStartYAnimatorValue = 0;
+                    _currentDialog->Focus(*_focusManager);
+                }
+                else
+                {
+                    _newState = State::Idle;
+                    _currentDialog.reset();
+                }
             }
             break;
         }
+    }
+    if (_underlyingDialog)
+    {
+        _underlyingDialog->SetPosition(
+            _underlyingDialog->GetPosition().x,
+            GetDialogVisibleY(_underlyingDialog.get()));
+        _underlyingDialog->Update();
     }
     if (_currentDialog)
     {
@@ -156,9 +342,9 @@ void DialogPresenter::Update()
 
 void DialogPresenter::ApplyClipArea(GraphicsContext& graphicsContext) const
 {
-    if (_currentDialog)
+    if (const DialogView* backdropDialog = GetBackdropDialog())
     {
-        graphicsContext.SetClipArea(_currentDialog->GetFullyCoveredArea(), true);
+        graphicsContext.SetClipArea(backdropDialog->GetFullyCoveredArea(), true);
     }
 }
 
@@ -172,8 +358,7 @@ bool DialogPresenter::HandleTouch(const TouchEvent& event, FocusManager& focusMa
 
     if (!allowDismissGestures)
     {
-        if (event.position.y >= dialogTopY || event.startPosition.y >= dialogTopY)
-            _currentDialog->HandleTouch(event, focusManager);
+        _currentDialog->HandleTouch(event, focusManager);
         return true;
     }
 
@@ -280,15 +465,23 @@ bool DialogPresenter::HandleTouch(const TouchEvent& event, FocusManager& focusMa
 
 void DialogPresenter::VBlank()
 {
-    REG_BG1VOFS = -_yAnimator.GetValue();
+    REG_BG1VOFS = -GetBackdropY();
+
+    if (_pendingApplyBottomSheetBg)
+    {
+        _pendingApplyBottomSheetBg = false;
+        ApplyBottomSheetBg(_pendingBottomSheetBgVisible);
+    }
 
     if (_initVram && _currentDialog)
     {
-        _vramManager->SetState(_baseVramState);
+        _vramManager->SetState(_underlyingDialog ? _underlyingVramState : _baseVramState);
         _currentDialog->InitVram(VramContext(nullptr, _vramManager, nullptr, nullptr));
         _initVram = false;
     }
 
+    if (_underlyingDialog)
+        _underlyingDialog->VBlank();
     if (_currentDialog)
         _currentDialog->VBlank();
 
@@ -341,9 +534,11 @@ bool DialogPresenter::ShouldBlockNonBInput() const
 
 bool DialogPresenter::CanInterruptOpeningWithB() const
 {
+    const int visibleY = GetDialogVisibleY(_currentDialog.get());
+
     return _currentDialog
         && _curState == State::BottomSheetVisible
         && _newState == State::BottomSheetVisible
         && !_yAnimator.IsFinished()
-        && _yAnimator.GetTargetValue() == kVisibleY;
+        && _yAnimator.GetTargetValue() == visibleY;
 }

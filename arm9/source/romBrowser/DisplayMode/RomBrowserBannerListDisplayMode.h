@@ -31,7 +31,7 @@ public:
     {
         return new BannerListFileRecyclerAdapter(
             &viewModel->GetFileInfoManager(), viewModel->GetIoTaskQueue(), themeFileIconFactory,
-            romBrowserViewFactory, vblankTextureLoader);
+            viewModel->GetRomBrowserController(), romBrowserViewFactory, vblankTextureLoader);
     }
 
 private:

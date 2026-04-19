@@ -12,12 +12,14 @@
 #include "cheats/UsrCheatRepositoryFactory.h"
 #include "cheats/EmptyCheatRepository.h"
 #include "cheats/PicoLoaderCheatDataFactory.h"
+#include "logger/DebugLogFile.h"
 #include "RomBrowserController.h"
 
 RomBrowserController::RomBrowserController(
-    IAppSettingsService* appSettingsService, TaskQueueBase* ioTaskQueue,
-    TaskQueueBase* bgTaskQueue)
+    IAppSettingsService* appSettingsService, FavoritesService* favoritesService,
+    TaskQueueBase* ioTaskQueue, TaskQueueBase* bgTaskQueue)
     : _appSettingsService(appSettingsService)
+    , _favoritesService(favoritesService)
     , _ioTaskQueue(ioTaskQueue), _bgTaskQueue(bgTaskQueue)
     , _fileTypeProvider(appSettingsService->GetAppSettings())
     {
@@ -133,6 +135,22 @@ void RomBrowserController::HideQuickMenu()
     _stateMachine.Fire(RomBrowserStateTrigger::HideQuickMenu);
 }
 
+void RomBrowserController::ShowSlot2Cartridge()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::ShowSlot2Cartridge);
+}
+
+void RomBrowserController::HideSlot2Cartridge()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::HideSlot2Cartridge);
+}
+
+void RomBrowserController::LaunchSlot2GbaCartridge()
+{
+    pload_setCheatData(nullptr);
+    pload_requestSlot2GbaCartridgeBoot();
+}
+
 void RomBrowserController::ShowDisplaySettings()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::ShowDisplaySettings);
@@ -160,6 +178,29 @@ void RomBrowserController::ShowDisplayInfo()
 void RomBrowserController::HideDisplayInfo()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::HideDisplayInfo);
+}
+
+void RomBrowserController::SetDebugLogFileEnabled(bool enabled)
+{
+    if (_debugLogFileEnabled == enabled)
+        return;
+
+    if (!enabled && _debugLogFileEnabled)
+        DebugLogFile::Write(LogLevel::Info, "Debug file logging disabled by user.");
+
+    _debugLogFileEnabled = enabled;
+    DebugLogFile::SetEnabled(enabled);
+
+    if (enabled)
+        DebugLogFile::Write(LogLevel::Info, "Debug file logging enabled by user.");
+
+    _saveStateBinPending = true;
+}
+
+void RomBrowserController::InitializeDebugLogFileEnabled(bool enabled)
+{
+    _debugLogFileEnabled = enabled;
+    DebugLogFile::SetEnabled(enabled);
 }
 
 void RomBrowserController::SetRomBrowserDisplaySettings(
@@ -221,12 +262,12 @@ void RomBrowserController::ToggleSelectedFileFavorite()
     if (!TryBuildFilePath(*fileInfo, fullPath, sizeof(fullPath)))
         return;
 
-    if (IsFavoritePath(fullPath))
-        RemoveFavoritePath(fullPath);
+    if (_favoritesService->IsFavorite(fullPath))
+        _favoritesService->Remove(fullPath);
     else
-        AddFavoritePath(fullPath);
+        _favoritesService->Add(fullPath);
 
-    _saveStateBinPending = true;
+    _saveFavoritesPending = true;
 
     if (_favoritesViewActive && !_favoritesLoadPending)
         StartFavoritesLoad();
@@ -242,7 +283,7 @@ bool RomBrowserController::IsSelectedFileFavorite()
     if (!TryBuildFilePath(*fileInfo, fullPath, sizeof(fullPath)))
         return false;
 
-    return IsFavoritePath(fullPath);
+    return _favoritesService->IsFavorite(fullPath);
 }
 
 void RomBrowserController::Update()
@@ -326,15 +367,18 @@ void RomBrowserController::HandleNavigateTrigger()
             _coverRepository = std::make_unique<CoverRepository>();
             _coverRepository->Initialize();
         }
-        if (!_cheatRepository)
-        {
-            _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/extras/usrcheat.dat");
-            if (!_cheatRepository)
-            {
-                // When usrcheat.dat is not found or cannot be read use a dummy empty cheat repository
-                _cheatRepository = std::make_unique<EmptyCheatRepository>();
-            }
+        
+    if (!_cheatRepository) {
+        _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/extras/usrcheat.dat");
+
+        if (!_cheatRepository) {
+            _cheatRepository = UsrCheatRepositoryFactory().FromUsrCheatDat("/_pico/usrcheat.dat");
         }
+
+        if (!_cheatRepository) {
+            _cheatRepository = std::make_unique<EmptyCheatRepository>();
+        }
+    }
 
         u64 startTick = gTickCounter.GetValue();
         _navigateFileName = nullptr;
@@ -449,8 +493,7 @@ bool RomBrowserController::TryBuildFilePath(const FileInfo& fileInfo, char* outP
 
 std::unique_ptr<SdFolder> RomBrowserController::BuildFavoritesFolder()
 {
-    auto& appSettings = _appSettingsService->GetAppSettings();
-    const u32 favoritesCount = appSettings.numberOfFavorites;
+    const u32 favoritesCount = _favoritesService->GetCount();
 
     FileInfo** fileInfos = nullptr;
     if (favoritesCount > 0)
@@ -465,7 +508,7 @@ std::unique_ptr<SdFolder> RomBrowserController::BuildFavoritesFolder()
 
     for (u32 i = 0; i < favoritesCount; i++)
     {
-        const char* favoritePath = appSettings.favorites[i].GetString();
+        const char* favoritePath = _favoritesService->GetPath(i).GetString();
         FileInfo* fileInfo = nullptr;
         if (TryCreateFileInfoFromPath(favoritePath, fileInfo))
         {
@@ -480,12 +523,8 @@ std::unique_ptr<SdFolder> RomBrowserController::BuildFavoritesFolder()
 
     if (favoritesChanged)
     {
-        if (validCount == 0)
-            appSettings.favorites.reset();
-        else
-            appSettings.favorites = std::move(validFavorites);
-        appSettings.numberOfFavorites = validCount;
-        _appSettingsService->Save();
+        _favoritesService->SetPaths(std::move(validFavorites), validCount);
+        _saveFavoritesPending = true;
     }
 
     if (fileCount == 0)
@@ -544,94 +583,13 @@ bool RomBrowserController::TryCreateFileInfoFromPath(const char* fullPath, FileI
                 return false;
             const auto* fileType = _fileTypeProvider.GetFileType(fileInfo.fname);
             outFileInfo = new FileInfo(fileInfo.fname, fileType,
-                FastFileRef(directory.GetFatFsDirectory(), &fileInfo), fullPath);
+                FastFileRef(directory.GetFatFsDirectory(), &fileInfo), fullPath,
+                fileInfo.fattrib);
             return true;
         }
     }
 
     return false;
-}
-
-bool RomBrowserController::IsFavoritePath(const char* fullPath) const
-{
-    const auto& appSettings = _appSettingsService->GetAppSettings();
-    for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-    {
-        const char* fav = appSettings.favorites[i].GetString();
-        const char* favSuffix = strchr(fav, ':');
-        const char* pathSuffix = strchr(fullPath, ':');
-        const char* a = favSuffix ? favSuffix : fav;
-        const char* b = pathSuffix ? pathSuffix : fullPath;
-        if (!strcasecmp(a, b))
-            return true;
-    }
-    return false;
-}
-
-void RomBrowserController::AddFavoritePath(const char* fullPath)
-{
-    if (IsFavoritePath(fullPath))
-        return;
-
-    auto& appSettings = _appSettingsService->GetAppSettings();
-    u32 newCount = appSettings.numberOfFavorites + 1;
-    auto newFavorites = std::make_unique_for_overwrite<String<char, 256>[]>(newCount);
-    for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-    {
-        newFavorites[i] = appSettings.favorites[i];
-    }
-    newFavorites[newCount - 1] = fullPath;
-    appSettings.favorites = std::move(newFavorites);
-    appSettings.numberOfFavorites = newCount;
-}
-
-void RomBrowserController::RemoveFavoritePath(const char* fullPath)
-{
-    auto& appSettings = _appSettingsService->GetAppSettings();
-    if (appSettings.numberOfFavorites == 0)
-        return;
-
-    bool found = false;
-    for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-    {
-        const char* fav = appSettings.favorites[i].GetString();
-        const char* favSuffix = strchr(fav, ':');
-        const char* pathSuffix = strchr(fullPath, ':');
-        const char* a = favSuffix ? favSuffix : fav;
-        const char* b = pathSuffix ? pathSuffix : fullPath;
-        if (!strcasecmp(a, b))
-        {
-            found = true;
-            break;
-        }
-    }
-    if (!found)
-        return;
-
-    u32 newCount = appSettings.numberOfFavorites - 1;
-    if (newCount == 0)
-    {
-        appSettings.favorites.reset();
-        appSettings.numberOfFavorites = 0;
-        return;
-    }
-
-    auto newFavorites = std::make_unique_for_overwrite<String<char, 256>[]>(newCount);
-    u32 writeIndex = 0;
-    for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-    {
-        const char* fav = appSettings.favorites[i].GetString();
-        const char* favSuffix = strchr(fav, ':');
-        const char* pathSuffix = strchr(fullPath, ':');
-        const char* a = favSuffix ? favSuffix : fav;
-        const char* b = pathSuffix ? pathSuffix : fullPath;
-        if (strcasecmp(a, b) == 0)
-            continue;
-        if (writeIndex < newCount)
-            newFavorites[writeIndex++] = appSettings.favorites[i];
-    }
-    appSettings.favorites = std::move(newFavorites);
-    appSettings.numberOfFavorites = writeIndex;
 }
 
 void RomBrowserController::SaveSettingsNow()

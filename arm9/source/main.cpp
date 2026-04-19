@@ -17,6 +17,8 @@
 #include "dldiIpc.h"
 #include "fat/ff.h"
 #include "services/settings/JsonAppSettingsService.h"
+#include "services/State/AppStateBin.h"
+#include "services/State/AppStateBinSerializer.h"
 #include "App.h"
 #include "core/Environment.h"
 #include "rng/RandomGenerator.h"
@@ -29,6 +31,9 @@
 #include "gui/font/nitroFont2.h"
 #include "picoLoaderBootstrap.h"
 #include "rtcIpc.h"
+#include "firmwareIpcClient.h"
+#include "logger/DebugLogFile.h"
+#include "logger/DebugLoggerWrapper.h"
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -37,6 +42,8 @@ RandomGenerator* gRandomGenerator;
 
 static void initLogger()
 {
+    DebugLogFile::Initialize();
+
     std::unique_ptr<IOutputStream> outputStream;
     if (Environment::IsIsNitroEmulator() && Environment::SupportsAgbSemihosting())
     {
@@ -56,10 +63,11 @@ static void initLogger()
     }
     else
     {
-        gLogger = new NullLogger();
+        gLogger = new DebugLoggerWrapper(new NullLogger());
         return;
     }
-    gLogger = new ThreadSafeLogger(std::make_unique<PlainLogger>(LogLevel::All, std::move(outputStream)));
+    gLogger = new DebugLoggerWrapper(
+        new ThreadSafeLogger(std::make_unique<PlainLogger>(LogLevel::All, std::move(outputStream))));
 }
 
 static void initRandomGenerator()
@@ -138,6 +146,14 @@ static bool shouldMountDsiSd(int argc, char* argv[], bool dldiInitSuccessfull)
     return true;
 }
 
+static void initDebugLogFileState()
+{
+    AppStateBin state;
+    AppStateBinSerializer serializer;
+    DebugLogFile::SetEnabled(serializer.Deserialize(&state, "/_pico/extras/state.bin")
+        && state.debugLogFileEnabled != 0);
+}
+
 int main(int argc, char* argv[])
 {
     REG_MASTER_BRIGHT = 0x4010;
@@ -166,6 +182,7 @@ int main(int argc, char* argv[])
     while (ipc_getArm7SyncBits() != 7);
 
     rtc_init();
+    firmware_init();
 
     if (argc >= 1)
     {
@@ -179,20 +196,6 @@ int main(int argc, char* argv[])
         pload_setBootDrive(PLOAD_BOOT_DRIVE_DLDI);
         dldiInitSuccessful = true;
     }
-
-    LOG_DEBUG("ARM9 Start\n");
-    if (Environment::IsDsiMode())
-        LOG_DEBUG("Running in DSi mode\n");
-    if (Environment::IsIsNitroEmulator())
-        LOG_DEBUG("Running on IS-NITRO-EMULATOR\n");
-    if (Environment::SupportsJtagSemihosting())
-        LOG_DEBUG("JTAG semihosting supported\n");
-    if (Environment::SupportsAgbSemihosting())
-        LOG_DEBUG("AGB semihosting supported\n");
-    if (Environment::SupportsNocashPrint())
-        LOG_DEBUG("Nocash print supported\n");
-    if (Environment::HasPicoAgbAdapter())
-        LOG_DEBUG("Pico Agb Adapter connected\n");
 
     if (shouldMountDsiSd(argc, argv, dldiInitSuccessful))
     {
@@ -208,6 +211,22 @@ int main(int argc, char* argv[])
     {
         mountSemihosting();
     }
+
+    initDebugLogFileState();
+
+    LOG_DEBUG("ARM9 Start\n");
+    if (Environment::IsDsiMode())
+        LOG_DEBUG("Running in DSi mode\n");
+    if (Environment::IsIsNitroEmulator())
+        LOG_DEBUG("Running on IS-NITRO-EMULATOR\n");
+    if (Environment::SupportsJtagSemihosting())
+        LOG_DEBUG("JTAG semihosting supported\n");
+    if (Environment::SupportsAgbSemihosting())
+        LOG_DEBUG("AGB semihosting supported\n");
+    if (Environment::SupportsNocashPrint())
+        LOG_DEBUG("Nocash print supported\n");
+    if (Environment::HasPicoAgbAdapter())
+        LOG_DEBUG("Pico Agb Adapter connected\n");
 
     initRandomGenerator();
 

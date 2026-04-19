@@ -11,7 +11,7 @@
 #include "romBrowser/views/IconButton3DView.h"
 #include "CustomTheme.h"
 
-#define JSON_RESERVED_SIZE  2048
+#define JSON_RESERVED_SIZE  4096
 
 static CustomTopBackgroundType parseTopBackgroundType(const char* topBackgroundTypeString)
 {

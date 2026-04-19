@@ -30,6 +30,9 @@
 #include "romBrowser/views/InfoBottomSheetView.h"
 #include "romBrowser/views/LayoutEditorBottomSheetView.h"
 #include "romBrowser/views/QuickMenuBottomSheetView.h"
+#include "romBrowser/views/slot2/Slot2BottomSheetView.h"
+#include "core/Environment.h"
+#include <nds/arm9/dldi_asm.h>
 #include "romBrowser/FileType/FileTypeClassification.h"
 #include "romBrowser/FileType/Nds/NdsFileType.h"
 #include "bgm/AudioStreamPlayer.h"
@@ -40,10 +43,13 @@
 #include "gui/Gx.h"
 #include "splashTop.h"
 #include "App.h"
+#include "sharedMemory.h"
 #include "fat/Directory.h"
 #include "services/Localization/Localization.h"
 
 #define SPLASH_FRAMES       44
+
+static constexpr const char* kFallbackThemeSettingsName = "material";
 
 static bool TryGetThemeReloadLauncherPath(const char*& outLauncherPath)
 {
@@ -61,6 +67,19 @@ static bool TryGetThemeReloadLauncherPath(const char*& outLauncherPath)
 
     outLauncherPath = nullptr;
     return false;
+}
+
+static void PersistFallbackThemeIfNeeded(IAppSettingsService* appSettingsService)
+{
+    if (!appSettingsService)
+        return;
+
+    auto& appSettings = appSettingsService->GetAppSettings();
+    if (strcasecmp(appSettings.theme.GetString(), kFallbackThemeSettingsName) != 0)
+    {
+        appSettings.theme = kFallbackThemeSettingsName;
+        appSettingsService->Save();
+    }
 }
 
 class MaskedInputProvider final : public InputProvider
@@ -139,7 +158,7 @@ App::App(IAppSettingsService& appSettingsService, IBgmService& bgmService)
     , _inputRepeater(&_inputProvider,
         InputKey::DpadLeft | InputKey::DpadRight | InputKey::DpadUp | InputKey::DpadDown,
         25, 8)
-    , _romBrowserController(&appSettingsService, &_ioTaskQueue, &_bgTaskQueue)
+    , _romBrowserController(&appSettingsService, &_favoritesService, &_ioTaskQueue, &_bgTaskQueue)
     , _displaySettingsBottomSheetViewModel(&_romBrowserController)
     , _romBrowserBottomScreenViewModel(&_romBrowserController)
     , _dialogPresenter(&_focusManager, &_mainObjDialogVram)
@@ -184,13 +203,15 @@ void App::LoadTheme()
     ThemeInfoFactory themeInfoFactory;
     std::unique_ptr<ThemeInfo> themeInfo;
 
-    if (strcmp(_appSettingsService.GetAppSettings().theme.GetString(), "RANDOM") == 0) 
+    if (strcmp(_appSettingsService.GetAppSettings().theme.GetString(), "RANDOM") == 0)
     {
         _themeCount = 0;
         Directory directory;
-        if (directory.Open("/_pico/themes") == FR_OK) {
+        if (directory.Open("/_pico/themes") == FR_OK)
+        {
             FILINFO fileInfo;
-            while (true) {
+            while (true)
+            {
                 if (directory.Read(&fileInfo) != FR_OK)
                     break;
                 if (fileInfo.fname[0] == 0)
@@ -204,25 +225,30 @@ void App::LoadTheme()
                 _themeNames[_themeCount++] = String<char, 64>(fileInfo.fname);
             }
         }
-        if (_themeCount > 0) {
+        if (_themeCount > 0)
+        {
             uint32_t randIdx = gRandomGenerator->NextU32(_themeCount);
             _effectiveThemeName = _themeNames[randIdx];
             themeInfo = themeInfoFactory.CreateFromThemeFolder(_effectiveThemeName.GetString());
-        } else {
+        }
+        else
+        {
             _effectiveThemeName = "";
             themeInfo = themeInfoFactory.CreateFallbackTheme();
+            PersistFallbackThemeIfNeeded(&_appSettingsService);
         }
-    } 
+    }
     else
     {
         _effectiveThemeName = _appSettingsService.GetAppSettings().theme;
         themeInfo = themeInfoFactory.CreateFromThemeFolder(_effectiveThemeName.GetString());
-    } 
+    }
 
     if (!themeInfo)
     {
         LOG_DEBUG("Failed to load theme '%s'. Using fallback theme.\n", _appSettingsService.GetAppSettings().theme.GetString());
         themeInfo = themeInfoFactory.CreateFallbackTheme();
+        PersistFallbackThemeIfNeeded(&_appSettingsService);
     }
 
     _loadedPrimaryColorR = themeInfo->GetPrimaryColor().r;
@@ -285,11 +311,25 @@ void App::Run()
     Localization::Initialize(&_appSettingsService);
 
     LoadAppStateBin();
+    LoadFavoritesBin();
 
     _layoutService.Initialize(_appSettingsService.GetAppSettings().layoutSlot);
 
     StoreVramState(_vramStateBeforeThemeLoad);
     LoadTheme();
+
+    // Theme-specific layout has priority. Otherwise load the theme defaults from theme.json
+    // and fall back to the built-in layout defaults when the JSON does not provide them.
+    if (_layoutService.LoadThemeLayout(_effectiveThemeName.GetString()))
+    {
+        LOG_DEBUG("Using theme layout from theme '%s'\n", _effectiveThemeName.GetString());
+    }
+    else if (_layoutService.LoadThemeDefaults(_effectiveThemeName.GetString()))
+    {
+        LOG_DEBUG("Using theme.json/default layout for theme '%s'\n", _effectiveThemeName.GetString());
+    }
+
+    _theme->GetRomBrowserViewFactory()->SetLayoutService(&_layoutService);
 
     _ioTaskQueue.StartThread(1, _ioTaskThreadStack, sizeof(_ioTaskThreadStack));
     _bgTaskQueue.StartThread(2, _bgTaskThreadStack, sizeof(_bgTaskThreadStack));
@@ -475,6 +515,16 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
             HandleFolderLoadDoneTrigger();
             break;
         }
+        case RomBrowserStateTrigger::ShowSlot2Cartridge:
+        {
+            HandleShowSlot2CartridgeTrigger();
+            break;
+        }
+        case RomBrowserStateTrigger::HideSlot2Cartridge:
+        {
+            HandleHideSlot2CartridgeTrigger();
+            break;
+        }
         case RomBrowserStateTrigger::ShowQuickMenu:
         {
             HandleShowQuickMenuTrigger();
@@ -545,12 +595,10 @@ void App::HandleShowCheatsTrigger()
         return;
     }
 
-    _dialogPresenter.CloseDialog();
-
     auto cheatsViewModel = std::make_unique<CheatsViewModel>(_romBrowserController.GetTriggerFileInfo(), &_romBrowserController);
     auto cheatsDialog = std::make_unique<CheatsBottomSheetView>(
         std::move(cheatsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
-    _dialogPresenter.ShowDialog(std::move(cheatsDialog));
+    _dialogPresenter.ReplaceDialog(std::move(cheatsDialog));
 }
 
 void App::HandleHideCheatsTrigger()
@@ -564,12 +612,10 @@ void App::HandleHideCheatsTrigger()
         return;
     }
 
-    _dialogPresenter.CloseDialog();
-
     auto gameInfoDialog = std::make_unique<NdsGameDetailsBottomSheetView>(
         &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
     gameInfoDialog->SetGraphics(_chipViewVram);
-    _dialogPresenter.ShowDialog(std::move(gameInfoDialog));
+    _dialogPresenter.ReplaceDialog(std::move(gameInfoDialog));
 }
 
 void App::HandleShowCheatDescriptionTrigger()
@@ -659,6 +705,36 @@ void App::HandleHideDisplayInfoTrigger()
         _romBrowserBottomScreenView->Focus(_focusManager);
 }
 
+void App::HandleShowSlot2CartridgeTrigger()
+{
+    if (!_quickMenuPresenter.IsIdle())
+    {
+        _pendingDialog = PendingDialog::Slot2Cartridge;
+        return;
+    }
+
+    _dialogPresenter.CloseDialog();
+
+    auto slot2Dialog = std::make_unique<Slot2BottomSheetView>(
+        &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
+    slot2Dialog->SetGraphics(_chipViewVram);
+    _dialogPresenter.ShowDialog(std::move(slot2Dialog));
+}
+
+void App::HandleHideSlot2CartridgeTrigger()
+{
+    _dialogPresenter.CloseDialog();
+
+    if (_romBrowserController.ConsumeDirectMenuAccess())
+    {
+        RestoreDirectMenuAccessFocus();
+        return;
+    }
+
+    if (!_dialogPresenter.GetOldFocus())
+        _romBrowserBottomScreenView->Focus(_focusManager);
+}
+
 void App::HandleShowLayoutEditorTrigger()
 {
     if (!_quickMenuPresenter.IsIdle())
@@ -733,15 +809,20 @@ void App::HandleShowQuickMenuTrigger()
         {
             selectedFileInfoCopy = FileInfo(selectedFileInfo->GetFileName(),
                 selectedFileInfo->GetFileType(), selectedFileInfo->GetFastFileRef(),
-                selectedFileInfo->GetFullPath());
+                selectedFileInfo->GetFullPath(), selectedFileInfo->GetAttributes());
             _romBrowserController.SetActiveFile(selectedFileInfoCopy);
             isNdsRom = IsNdsFamilyRomFile(*selectedFileInfo);
         }
     }
 
+    extern u8 gDldiStub[];
+    u32 dldiFeatures = *(vu32*)(gDldiStub + 0x64);
+    bool dldiUsesGbaSlot = (dldiFeatures & FEATURE_SLOT_GBA) != 0;
+    bool showSlot2 = !Environment::IsDsiMode() && !dldiUsesGbaSlot;
+
     auto quickMenuDialog = std::make_unique<QuickMenuBottomSheetView>(
         &_romBrowserController, &_theme->GetMaterialColorScheme(),
-        _theme->GetFontRepository(), hasSelectedRom, isNdsRom);
+        _theme->GetFontRepository(), hasSelectedRom, isNdsRom, showSlot2);
     quickMenuDialog->SetGraphics(_chipViewVram);
     _quickMenuPresenter.Show(std::move(quickMenuDialog));
 }
@@ -783,6 +864,9 @@ void App::HandleHideQuickMenuTrigger()
             case IRomBrowserController::QuickMenuAction::Information:
                 _romBrowserController.ShowDisplayInfo();
                 return;
+            case IRomBrowserController::QuickMenuAction::Slot2Cartridge:
+                _romBrowserController.ShowSlot2Cartridge();
+                return;
             default:
                 _directMenuAccessReturnToAppBar = false;
                 break;
@@ -818,6 +902,9 @@ void App::ShowPendingDialog()
             break;
         case PendingDialog::DisplayInfo:
             HandleShowDisplayInfoTrigger();
+            break;
+        case PendingDialog::Slot2Cartridge:
+            HandleShowSlot2CartridgeTrigger();
             break;
         case PendingDialog::None:
         default:
@@ -1026,7 +1113,8 @@ bool App::IsRomBrowserVisible() const
         || curState == RomBrowserState::DisplayInfo
         || curState == RomBrowserState::LayoutEditor
         || curState == RomBrowserState::QuickMenu
-        || curState == RomBrowserState::Launching;
+        || curState == RomBrowserState::Launching
+        || curState == RomBrowserState::Slot2Cartridge;
 }
 
 void App::Update()
@@ -1056,10 +1144,29 @@ void App::Update()
     }
     if (_romBrowserController.ConsumeStateDirty())
         SaveAppStateBinAsync();
+    if (_romBrowserController.ConsumeFavoritesDirty())
+        SaveFavoritesBinAsync();
 
     if (!_changeDisplayMode && _romBrowserController.ConsumeViewModelInvalidated())
     {
         HandleRomBrowserViewModelInvalidated();
+    }
+
+    const bool startHeld = !Environment::IsDsiMode()
+        && _inputProvider.Current(InputKey::Start);
+    if (startHeld && _inputProvider.Triggered(InputKey::R))
+    {
+        int level = ((int)(SHARED_BACKLIGHT_LEVEL & 3) + 1) & 3;
+        SHARED_BACKLIGHT_LEVEL = (u8)level;
+        SHARED_BACKLIGHT_APPLY = 1;
+        _romBrowserController.MarkStateDirty();
+    }
+    if (startHeld && _inputProvider.Triggered(InputKey::L))
+    {
+        int level = ((int)(SHARED_BACKLIGHT_LEVEL & 3) - 1) & 3;
+        SHARED_BACKLIGHT_LEVEL = (u8)level;
+        SHARED_BACKLIGHT_APPLY = 1;
+        _romBrowserController.MarkStateDirty();
     }
 
     bool isRomBrowserVisible = IsRomBrowserVisible();
@@ -1069,10 +1176,15 @@ void App::Update()
         const bool blockNonBInput = _dialogPresenter.ShouldBlockNonBInput()
             || _quickMenuPresenter.ShouldBlockNonBInput();
         auto* currentDialog = _dialogPresenter.GetCurrentDialog();
-        const MaskedInputProvider bOnlyInput(_inputRepeater, InputKey::B);
+        const MaskedInputProvider noShoulderInput(_inputRepeater,
+            ~(InputKey::L | InputKey::R));
+        const InputProvider& baseInput = startHeld
+            ? static_cast<const InputProvider&>(noShoulderInput)
+            : static_cast<const InputProvider&>(_inputRepeater);
+        const MaskedInputProvider bOnlyInput(baseInput, InputKey::B);
         const InputProvider& activeInput = blockNonBInput
             ? static_cast<const InputProvider&>(bOnlyInput)
-            : static_cast<const InputProvider&>(_inputRepeater);
+            : baseInput;
         bool handledBlockedBInput = false;
 
         if (blockNonBInput)
@@ -1088,7 +1200,7 @@ void App::Update()
         else if (!handledBlockedBInput && currentDialog && !_focusManager.GetCurrentFocus())
             currentDialog->HandleInput(activeInput, _focusManager);
         else if (!handledBlockedBInput && !blockNonBInput)
-            _focusManager.Update(_inputRepeater);
+            _focusManager.Update(baseInput);
 
         if (!blockNonBInput)
         {
@@ -1107,6 +1219,9 @@ void App::Update()
 
     _dialogPresenter.Update();
     _quickMenuPresenter.Update();
+
+    PollFirmwareUserSettingsEditRequest();
+    PollFirmwareUserSettingsEditResult();
 
     if (_pendingDialog != PendingDialog::None && _quickMenuPresenter.IsIdle())
     {
@@ -1260,8 +1375,17 @@ void App::LoadAppStateBin()
     {
         auto& appSettings = _appSettingsService.GetAppSettings();
         appSettings.layoutSlot = state.layoutSlot;
-        appSettings.favorites  = std::move(state.favorites);
-        appSettings.numberOfFavorites = state.numberOfFavorites;
+        _romBrowserController.InitializeDebugLogFileEnabled(state.debugLogFileEnabled != 0);
+
+        if (!Environment::IsDsiMode() && state.backlightLevel <= 3)
+        {
+            SHARED_BACKLIGHT_LEVEL = state.backlightLevel;
+            SHARED_BACKLIGHT_APPLY = 1;
+        }
+    }
+    else
+    {
+        _romBrowserController.InitializeDebugLogFileEnabled(false);
     }
 }
 
@@ -1275,14 +1399,8 @@ void App::SaveAppStateBinAsync()
     state.primaryColorB     = _loadedPrimaryColorB;
     state.darkTheme         = _loadedDarkTheme ? 1u : 0u;
     state.layoutSlot        = appSettings.layoutSlot;
-
-    if (appSettings.numberOfFavorites > 0)
-    {
-        state.favorites = std::make_unique_for_overwrite<String<char, 256>[]>(appSettings.numberOfFavorites);
-        for (u32 i = 0; i < appSettings.numberOfFavorites; i++)
-            state.favorites[i] = appSettings.favorites[i];
-        state.numberOfFavorites = appSettings.numberOfFavorites;
-    }
+    state.debugLogFileEnabled = _romBrowserController.IsDebugLogFileEnabled() ? 1u : 0u;
+    state.backlightLevel = Environment::IsDsiMode() ? 0xFF : (SHARED_BACKLIGHT_LEVEL & 3);
 
     u32 length = 0;
     auto buf = _stateBinSerializer.SerializeToBuffer(&state, length);
@@ -1290,6 +1408,23 @@ void App::SaveAppStateBinAsync()
     _ioTaskQueue.Enqueue([this, shared, len = length] (const vu8& cancelRequested)
     {
         _stateBinSerializer.WriteBufferToFile(shared.get(), len, kStateBinPath);
+        return TaskResult<void>::Completed();
+    });
+}
+
+void App::LoadFavoritesBin()
+{
+    _favoritesBinSerializer.Deserialize(_favoritesService, kFavoritesBinPath);
+}
+
+void App::SaveFavoritesBinAsync()
+{
+    u32 length = 0;
+    auto buf = _favoritesBinSerializer.SerializeToBuffer(_favoritesService, length);
+    auto shared = std::shared_ptr<u8[]>(std::move(buf));
+    _ioTaskQueue.Enqueue([this, shared, len = length] (const vu8& cancelRequested)
+    {
+        _favoritesBinSerializer.WriteBufferToFile(shared.get(), len, kFavoritesBinPath);
         return TaskResult<void>::Completed();
     });
 }

@@ -167,9 +167,12 @@ bool RomBrowserBottomScreenView::HandleTouch(const TouchEvent& event, FocusManag
 
         if (inAppBarZone)
         {
-            _romBrowserAppBarView.HandleTouch(event, focusManager);
-            _touchCaptureChild = &_romBrowserAppBarView;
-            return true;
+            if (_romBrowserAppBarView.HandleTouch(event, focusManager))
+            {
+                _touchCaptureChild = &_romBrowserAppBarView;
+                return true;
+            }
+            return false;
         }
 
         if (_romBrowserAppBarView.HandleTouch(event, focusManager))

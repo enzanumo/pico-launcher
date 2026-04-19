@@ -60,6 +60,13 @@ public:
     }
 
 private:
+    enum class OptionListKind : u8
+    {
+        None,
+        Theme,
+        Language
+    };
+
     DisplaySettingsViewModel* _viewModel;
     IAppSettingsService* _appSettingsService;
 
@@ -70,28 +77,30 @@ private:
     Label2DView _themeValueLabel;
     Label2DView _languageLabel;
     Label2DView _languageValueLabel;
-    // LabelView _filtersLabel;
+    Label2DView _optionListRow0;
+    Label2DView _optionListRow1;
+    Label2DView _optionListRow2;
+    Label2DView _optionListRow3;
+    Label2DView _optionListRow4;
+    Label2DView _optionListRow5;
+    Label2DView _optionListRow6;
 
     std::array<IconButton2DView, 4> _layoutOptions;
-    std::array<IconButton2DView, /*3*/2> _sortOptions;
-    // std::array<IconButton2DView, 5> _filterOptions;
+    std::array<IconButton2DView, 2> _sortOptions;
 
     const MaterialColorScheme* _materialColorScheme;
-
     String<char, 64> _appliedThemeName;
 
-    static constexpr int kMaxThemeCount = 16;
+    static constexpr int kMaxThemeCount = 500;
     std::array<String<char, 64>, kMaxThemeCount> _themeNames;
     int _themeCount = 0;
     int _selectedThemeIdx = 0;
     bool _themesLoaded = false;
     String<char, 64> _pendingThemeName;
-
     static constexpr int kSettleFrames = 30;
     int _themeSettleCounter = 0;
-    int _languageSettleCounter = 0;
 
-    static constexpr int kMaxLanguageCount = 16;
+    static constexpr int kMaxLanguageCount = 24;
     struct LanguageEntry
     {
         String<char, 64> fileName;
@@ -102,26 +111,48 @@ private:
     int _selectedLanguageIdx = 0;
     bool _languagesLoaded = false;
     String<char, 64> _pendingLanguageName;
+    int _languageSettleCounter = 0;
+    OptionListKind _activeOptionList = OptionListKind::None;
+    int _optionListScroll = 0;
+
+    bool IsOptionListActive() const { return _activeOptionList != OptionListKind::None; }
 
     IconButton2DView CreateLayoutOptionIconButton();
     IconButton2DView CreateSortOptionIconButton();
-    // IconButton2DView CreateFilterOptionIconButton();
 
+    void RefreshLocalizedLabelTexts();
+    void SetMainRowsVisible(bool visible);
     void UpdateLabels();
+    void UpdateActionButtons();
+    Label2DView* GetOptionListRow(int visRow);
+    int GetActiveOptionListCount() const;
+    int GetActiveOptionListSelectedIndex() const;
+    void SyncOptionListScroll();
+    void OpenOptionList(OptionListKind kind);
+    void CloseOptionList();
+    void UpdateOptionListUI();
     void LoadThemes();
     void EnsureThemesLoaded();
     void UpdateThemeUI();
     void ChangeTheme(int newIdx);
-    void ApplyTheme();
+    void CommitThemeSelection(bool saveNow);
+    void SavePendingThemeIfNeeded();
+    void ApplyThemeSelection();
     void LoadLanguages();
     void EnsureLanguagesLoaded();
     void UpdateLanguageUI();
     void ChangeLanguage(int newIdx);
+    void CommitLanguageSelection(bool saveNow);
+    void SavePendingLanguageIfNeeded();
+    void SavePendingSelections();
+    void CommitActiveOptionListSelectionAndClose();
+    bool HandleOptionListTouch(const TouchEvent& event, FocusManager& focusManager);
+    View* MoveThemeFocus(FocusMoveDirection direction);
+    View* MoveLanguageFocus(FocusMoveDirection direction);
     void ReleaseLazyLists();
     void SaveIfDirty();
     u32 LoadIcon(IVramManager& vramManager, const unsigned int* tiles, u32 tilesLength) const;
 
     bool _settingsDirty = false;
-    bool _themeLongPressConsumed = false;
     bool _usePreloadedIcons = false;
 };

@@ -76,52 +76,103 @@ static const char* const kUiSubMenuNames[UI_SUBMENU_COUNT] = {
     "Theme Color"       // 13
 };
 
+static const int kStandardSubMenus[] = {
+    UI_SUBMENU_DATETIME1,
+    UI_SUBMENU_DATETIME2,
+    UI_SUBMENU_USERNAME,
+    UI_SUBMENU_GAME_TITLE,
+    UI_SUBMENU_PREFIX,
+    UI_SUBMENU_TITLE_ID,
+    UI_SUBMENU_REGION,
+    UI_SUBMENU_CRC,
+    UI_SUBMENU_VERSION,
+    UI_SUBMENU_BOXART,
+    UI_SUBMENU_ICON,
+    UI_SUBMENU_ROMNAME,
+    UI_SUBMENU_FILENAME,
+};
+
+static const int kJsonSubMenus[] = {
+    UI_SUBMENU_BOXART,
+    UI_SUBMENU_ICON,
+    UI_SUBMENU_ROMNAME,
+    UI_SUBMENU_FILENAME,
+    UI_SUBMENU_THEMECOLOR,
+};
+
 static const char* const kItemNamesDateTime[] = {
-    "Visible", "X", "Y", "Format", "Separator", "Font", "Color Red", "Color Green", "Color Blue"
+    "Visible", "X", "Y", "Format", "Separator", "Font",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
 };
 static const char* const kItemNamesPrefix[] = {
-    "Visible", "X", "Y", "Font", "Trailing -", "GBA Text", "NTR Text", "TWL Text", "Color Red", "Color Green", "Color Blue"
+    "Visible", "X", "Y", "Font", "Trailing -", "GBA Text", "NTR Text", "TWL Text",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
 };
 static const char* const kItemNamesTitleID[] = {
-    "Visible", "X", "Y", "Font", "Trailing -", "Color Red", "Color Green", "Color Blue", "Show TID", "TID Font", "TID X", "TID Y", "TID Color Red", "TID Color Green", "TID Color Blue"
+    "Visible", "X", "Y", "Font", "Trailing -",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue",
+    "Show TID", "TID Font", "TID X", "TID Y",
+    "TID Color Red", "TID Color Green", "TID Color Blue",
+    "TID Blend Red", "TID Blend Green", "TID Blend Blue"
 };
 static const char* const kItemNamesRegion[] = {
-    "Visible", "X", "Y", "Font", "Trailing -", "Color Red", "Color Green", "Color Blue"
+    "Visible", "X", "Y", "Font", "Trailing -",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
 };
 static const char* const kItemNamesElement[] = {
-    "Visible", "X", "Y", "Font", "Color Red", "Color Green", "Color Blue"
+    "Visible", "X", "Y", "Font",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
 };
-static const char* const kItemNamesNoFont[] = {
+static const char* const kItemNamesBoxArt[] = {
     "Visible", "X", "Y"
 };
-static const char* const kItemNamesFileName[] = {
-    "Visible", "X", "Y", "Font", "Scroll", "Speed", "Color Red", "Color Green", "Color Blue"
+static const char* const kItemNamesIcon[] = {
+    "Visible", "X", "Y",
+    "Top Blend Red", "Top Blend Green", "Top Blend Blue",
+    "Grid Blend Red", "Grid Blend Green", "Grid Blend Blue",
+    "List Blend Red", "List Blend Green", "List Blend Blue"
+};
+static const char* const kItemNamesIconJson[] = {
+    "X", "Y",
+    "Top Blend Red", "Top Blend Green", "Top Blend Blue",
+    "Grid Blend Red", "Grid Blend Green", "Grid Blend Blue",
+    "List Blend Red", "List Blend Green", "List Blend Blue"
 };
 static const char* const kItemNamesRomName[] = {
-    "Line", "Visible", "X", "Y", "Font", "Color Red", "Color Green", "Color Blue"
+    "Line", "Visible", "X", "Y", "Font",
+    "Top Red", "Top Green", "Top Blue",
+    "Blend Red", "Blend Green", "Blend Blue",
+    "List Red", "List Green", "List Blue"
+};
+static const char* const kItemNamesRomNameJson[] = {
+    "Line", "X", "Y",
+    "Top Red", "Top Green", "Top Blue",
+    "Blend Red", "Blend Green", "Blend Blue",
+    "List Red", "List Green", "List Blue"
+};
+static const char* const kItemNamesFileName[] = {
+    "Visible", "X", "Y", "Font", "Scroll", "Speed",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
+};
+static const char* const kItemNamesFileNameJson[] = {
+    "X", "Y",
+    "Color Red", "Color Green", "Color Blue",
+    "Blend Red", "Blend Green", "Blend Blue"
+};
+static const char* const kItemNamesBoxArtJson[] = {
+    "X", "Y"
 };
 static const char* const kItemNamesThemeColor[] = {
     "Red", "Green", "Blue", "Dark", "Preview"
 };
 
-static const u8 kSubMenuItemCounts[UI_SUBMENU_COUNT] = {
-    9,  // DateTime1
-    9,  // DateTime2
-    7,  // Username
-    7,  // Game Title
-    11, // Prefix
-    15, // Title ID
-    8,  // Region
-    7,  // CRC
-    7,  // Version
-    3,  // Box Art
-    3,  // Icon
-    8,  // ROM Name
-    9,  // File Name
-    5,  // Theme Color
-};
-
-#define THEME_COLOR_JSON_RESERVED_SIZE 3072
+#define THEME_COLOR_JSON_RESERVED_SIZE 4096
 #define THEME_COLOR_KEY_PRIMARY_COLOR "primaryColor"
 #define THEME_COLOR_KEY_DARK_THEME "darkTheme"
 #define THEME_COLOR_KEY_R "r"
@@ -160,9 +211,8 @@ static int WrapRange(int value, int minValue, int maxValue)
     return minValue + n;
 }
 
-static void ResetSubMenuToDefaults(LayoutData& data, int subMenu)
+static void ResetSubMenuToDefaults(LayoutData& data, const LayoutData& defaults, int subMenu)
 {
-    const LayoutData defaults = LayoutData_Default();
     switch (subMenu)
     {
         case UI_SUBMENU_DATETIME1: data.dateTime1 = defaults.dateTime1; break;
@@ -175,13 +225,35 @@ static void ResetSubMenuToDefaults(LayoutData& data, int subMenu)
         case UI_SUBMENU_CRC: data.crc = defaults.crc; break;
         case UI_SUBMENU_VERSION: data.version = defaults.version; break;
         case UI_SUBMENU_BOXART: data.boxArt = defaults.boxArt; break;
-        case UI_SUBMENU_ICON: data.icon = defaults.icon; break;
+        case UI_SUBMENU_ICON:
+            data.icon = defaults.icon;
+            data.themeVisuals.topIconBlendR = defaults.themeVisuals.topIconBlendR;
+            data.themeVisuals.topIconBlendG = defaults.themeVisuals.topIconBlendG;
+            data.themeVisuals.topIconBlendB = defaults.themeVisuals.topIconBlendB;
+            data.themeVisuals.gridIconBlendR = defaults.themeVisuals.gridIconBlendR;
+            data.themeVisuals.gridIconBlendG = defaults.themeVisuals.gridIconBlendG;
+            data.themeVisuals.gridIconBlendB = defaults.themeVisuals.gridIconBlendB;
+            data.themeVisuals.bannerListIconBlendR = defaults.themeVisuals.bannerListIconBlendR;
+            data.themeVisuals.bannerListIconBlendG = defaults.themeVisuals.bannerListIconBlendG;
+            data.themeVisuals.bannerListIconBlendB = defaults.themeVisuals.bannerListIconBlendB;
+            break;
         case UI_SUBMENU_ROMNAME:
             data.romNameRow1 = defaults.romNameRow1;
             data.romNameRow2 = defaults.romNameRow2;
             data.romNameRow3 = defaults.romNameRow3;
+            data.themeVisuals.bannerListTextLine0ColorR = defaults.themeVisuals.bannerListTextLine0ColorR;
+            data.themeVisuals.bannerListTextLine0ColorG = defaults.themeVisuals.bannerListTextLine0ColorG;
+            data.themeVisuals.bannerListTextLine0ColorB = defaults.themeVisuals.bannerListTextLine0ColorB;
+            data.themeVisuals.bannerListTextLine1ColorR = defaults.themeVisuals.bannerListTextLine1ColorR;
+            data.themeVisuals.bannerListTextLine1ColorG = defaults.themeVisuals.bannerListTextLine1ColorG;
+            data.themeVisuals.bannerListTextLine1ColorB = defaults.themeVisuals.bannerListTextLine1ColorB;
+            data.themeVisuals.bannerListTextLine2ColorR = defaults.themeVisuals.bannerListTextLine2ColorR;
+            data.themeVisuals.bannerListTextLine2ColorG = defaults.themeVisuals.bannerListTextLine2ColorG;
+            data.themeVisuals.bannerListTextLine2ColorB = defaults.themeVisuals.bannerListTextLine2ColorB;
             break;
-        case UI_SUBMENU_FILENAME: data.fileName = defaults.fileName; break;
+        case UI_SUBMENU_FILENAME:
+            data.fileName = defaults.fileName;
+            break;
         default:
             break;
     }
@@ -192,6 +264,68 @@ int LayoutEditorBottomSheetView::ClampInt(int value, int minValue, int maxValue)
     if (value < minValue) return minValue;
     if (value > maxValue) return maxValue;
     return value;
+}
+
+int LayoutEditorBottomSheetView::GetVisibleSubMenuAt(int visibleIndex) const
+{
+    const int* subMenus = IsJsonEditingMode() ? kJsonSubMenus : kStandardSubMenus;
+    const int count = IsJsonEditingMode()
+        ? (int)(sizeof(kJsonSubMenus) / sizeof(kJsonSubMenus[0]))
+        : (int)(sizeof(kStandardSubMenus) / sizeof(kStandardSubMenus[0]));
+    if (count <= 0)
+        return UI_SUBMENU_DATETIME1;
+
+    visibleIndex = ClampInt(visibleIndex, 0, count - 1);
+    return subMenus[visibleIndex];
+}
+
+int LayoutEditorBottomSheetView::GetVisibleSubMenuIndex(int uiSubMenu) const
+{
+    const int* subMenus = IsJsonEditingMode() ? kJsonSubMenus : kStandardSubMenus;
+    const int count = IsJsonEditingMode()
+        ? (int)(sizeof(kJsonSubMenus) / sizeof(kJsonSubMenus[0]))
+        : (int)(sizeof(kStandardSubMenus) / sizeof(kStandardSubMenus[0]));
+
+    for (int i = 0; i < count; i++)
+    {
+        if (subMenus[i] == uiSubMenu)
+            return i;
+    }
+
+    return 0;
+}
+
+void LayoutEditorBottomSheetView::ClampCurrentSubMenu()
+{
+    _currentSubMenu = GetVisibleSubMenuAt(GetVisibleSubMenuIndex(_currentSubMenu));
+}
+
+void LayoutEditorBottomSheetView::CaptureJsonBaseline()
+{
+    if (!IsJsonEditingMode())
+    {
+        _jsonBaselineCaptured = false;
+        return;
+    }
+
+    _jsonBaselineLayout = _layoutService->GetCurrentLayout();
+    _themeColorLoaded = false;
+    EnsureThemeColorLoaded();
+    _jsonBaselineThemeColorR = _themeColorR;
+    _jsonBaselineThemeColorG = _themeColorG;
+    _jsonBaselineThemeColorB = _themeColorB;
+    _jsonBaselineDarkMode = _themeDarkMode;
+    _jsonBaselineCaptured = true;
+    _themeColorDirty = false;
+}
+
+void LayoutEditorBottomSheetView::ApplyLivePreviewAfterEdit(int subMenu)
+{
+    if (!IsJsonEditingMode() || !HasTheme())
+        return;
+
+    if (subMenu == UI_SUBMENU_THEMECOLOR && _themePreviewApplied)
+        ApplyThemeColorPreview();
 }
 
 void LayoutEditorBottomSheetView::EnsureThemeColorLoaded() const
@@ -335,19 +469,6 @@ bool LayoutEditorBottomSheetView::IsNonFocusableItem(int subMenu, int itemIdx) c
     return false;
 }
 
-int LayoutEditorBottomSheetView::GetNextFocusableItem(int subMenu, int itemIdx, int dir) const
-{
-    int count = GetSubMenuItemCount(subMenu);
-    int idx = itemIdx + dir;
-    while (idx >= 0 && idx < count)
-    {
-        if (!IsNonFocusableItem(subMenu, idx))
-            return idx;
-        idx += dir;
-    }
-    return -1;
-}
-
 int LayoutEditorBottomSheetView::GetChildIndentX(int subMenu, int itemIdx) const
 {
     (void)subMenu;
@@ -397,6 +518,26 @@ void LayoutEditorBottomSheetView::EnsureItemFocusVisible()
 
     ClampItemScroll();
     _focusRow = visualRowToFocus(focusVisual);
+}
+
+void LayoutEditorBottomSheetView::InitSlotGridFromCurrent() const
+{
+    if (_layoutService->IsUsingThemeJsonLayout())
+    {
+        _slotGridRow = kSlotGridRows + 1;
+        _slotGridCol = 0;
+    }
+    else if (_layoutService->IsUsingThemeBinLayout())
+    {
+        _slotGridRow = kSlotGridRows;
+        _slotGridCol = 0;
+    }
+    else
+    {
+        int slot = (int)_layoutService->GetCurrentSlot() - 1;
+        _slotGridRow = slot / kSlotGridCols;
+        _slotGridCol = slot % kSlotGridCols;
+    }
 }
 
 LayoutEditorBottomSheetView::LayoutEditorBottomSheetView(
@@ -471,6 +612,9 @@ LayoutEditorBottomSheetView::LayoutEditorBottomSheetView(
     AddChildTail(&_scrollHintLabel);
 
     _titleLabel.SetText("Layout Editor");
+    ClampCurrentSubMenu();
+    if (IsJsonEditingMode())
+        CaptureJsonBaseline();
 }
 
 void LayoutEditorBottomSheetView::InitVram(const VramContext& vramContext)
@@ -533,21 +677,57 @@ Label2DView* LayoutEditorBottomSheetView::GetItemValueLabel(int visRow)
 
 int LayoutEditorBottomSheetView::GetSubMenuCount() const
 {
-    return UI_SUBMENU_COUNT;
+    return IsJsonEditingMode()
+        ? (int)(sizeof(kJsonSubMenus) / sizeof(kJsonSubMenus[0]))
+        : (int)(sizeof(kStandardSubMenus) / sizeof(kStandardSubMenus[0]));
 }
 
 const char* LayoutEditorBottomSheetView::GetSubMenuName(int uiSubMenu) const
 {
-    if (uiSubMenu < 0 || uiSubMenu >= GetSubMenuCount())
+    if (uiSubMenu < 0 || uiSubMenu >= UI_SUBMENU_COUNT)
         return "?";
     return kUiSubMenuNames[uiSubMenu];
 }
 
 int LayoutEditorBottomSheetView::GetSubMenuItemCount(int subMenu) const
 {
-    if ((u32)subMenu < UI_SUBMENU_COUNT)
-        return kSubMenuItemCounts[subMenu];
-    return 0;
+    switch (subMenu)
+    {
+        case UI_SUBMENU_DATETIME1:
+        case UI_SUBMENU_DATETIME2:
+            return (int)(sizeof(kItemNamesDateTime) / sizeof(kItemNamesDateTime[0]));
+        case UI_SUBMENU_USERNAME:
+        case UI_SUBMENU_GAME_TITLE:
+        case UI_SUBMENU_CRC:
+        case UI_SUBMENU_VERSION:
+            return (int)(sizeof(kItemNamesElement) / sizeof(kItemNamesElement[0]));
+        case UI_SUBMENU_PREFIX:
+            return (int)(sizeof(kItemNamesPrefix) / sizeof(kItemNamesPrefix[0]));
+        case UI_SUBMENU_TITLE_ID:
+            return (int)(sizeof(kItemNamesTitleID) / sizeof(kItemNamesTitleID[0]));
+        case UI_SUBMENU_REGION:
+            return (int)(sizeof(kItemNamesRegion) / sizeof(kItemNamesRegion[0]));
+        case UI_SUBMENU_BOXART:
+            return IsJsonEditingMode()
+                ? (int)(sizeof(kItemNamesBoxArtJson) / sizeof(kItemNamesBoxArtJson[0]))
+                : (int)(sizeof(kItemNamesBoxArt) / sizeof(kItemNamesBoxArt[0]));
+        case UI_SUBMENU_ICON:
+            return IsJsonEditingMode()
+                ? (int)(sizeof(kItemNamesIconJson) / sizeof(kItemNamesIconJson[0]))
+                : (int)(sizeof(kItemNamesIcon) / sizeof(kItemNamesIcon[0]));
+        case UI_SUBMENU_ROMNAME:
+            return IsJsonEditingMode()
+                ? (int)(sizeof(kItemNamesRomNameJson) / sizeof(kItemNamesRomNameJson[0]))
+                : (int)(sizeof(kItemNamesRomName) / sizeof(kItemNamesRomName[0]));
+        case UI_SUBMENU_FILENAME:
+            return IsJsonEditingMode()
+                ? (int)(sizeof(kItemNamesFileNameJson) / sizeof(kItemNamesFileNameJson[0]))
+                : (int)(sizeof(kItemNamesFileName) / sizeof(kItemNamesFileName[0]));
+        case UI_SUBMENU_THEMECOLOR:
+            return (int)(sizeof(kItemNamesThemeColor) / sizeof(kItemNamesThemeColor[0]));
+        default:
+            return 0;
+    }
 }
 
 const char* LayoutEditorBottomSheetView::GetItemName(int subMenu, int itemIdx) const
@@ -556,28 +736,36 @@ const char* LayoutEditorBottomSheetView::GetItemName(int subMenu, int itemIdx) c
     {
         case UI_SUBMENU_DATETIME1:
         case UI_SUBMENU_DATETIME2:
-            return (u32)itemIdx < 9 ? kItemNamesDateTime[itemIdx] : "";
+            return (u32)itemIdx < sizeof(kItemNamesDateTime) / sizeof(kItemNamesDateTime[0]) ? kItemNamesDateTime[itemIdx] : "";
         case UI_SUBMENU_USERNAME:
         case UI_SUBMENU_GAME_TITLE:
-            return (u32)itemIdx < 7 ? kItemNamesElement[itemIdx] : "";
-        case UI_SUBMENU_PREFIX:
-            return (u32)itemIdx < 11 ? kItemNamesPrefix[itemIdx] : "";
-        case UI_SUBMENU_TITLE_ID:
-            return (u32)itemIdx < 15 ? kItemNamesTitleID[itemIdx] : "";
-        case UI_SUBMENU_REGION:
-            return (u32)itemIdx < 8 ? kItemNamesRegion[itemIdx] : "";
         case UI_SUBMENU_CRC:
         case UI_SUBMENU_VERSION:
-            return (u32)itemIdx < 7 ? kItemNamesElement[itemIdx] : "";
+            return (u32)itemIdx < sizeof(kItemNamesElement) / sizeof(kItemNamesElement[0]) ? kItemNamesElement[itemIdx] : "";
+        case UI_SUBMENU_PREFIX:
+            return (u32)itemIdx < sizeof(kItemNamesPrefix) / sizeof(kItemNamesPrefix[0]) ? kItemNamesPrefix[itemIdx] : "";
+        case UI_SUBMENU_TITLE_ID:
+            return (u32)itemIdx < sizeof(kItemNamesTitleID) / sizeof(kItemNamesTitleID[0]) ? kItemNamesTitleID[itemIdx] : "";
+        case UI_SUBMENU_REGION:
+            return (u32)itemIdx < sizeof(kItemNamesRegion) / sizeof(kItemNamesRegion[0]) ? kItemNamesRegion[itemIdx] : "";
         case UI_SUBMENU_BOXART:
+            return IsJsonEditingMode()
+                ? ((u32)itemIdx < sizeof(kItemNamesBoxArtJson) / sizeof(kItemNamesBoxArtJson[0]) ? kItemNamesBoxArtJson[itemIdx] : "")
+                : ((u32)itemIdx < sizeof(kItemNamesBoxArt) / sizeof(kItemNamesBoxArt[0]) ? kItemNamesBoxArt[itemIdx] : "");
         case UI_SUBMENU_ICON:
-            return (u32)itemIdx < 3 ? kItemNamesNoFont[itemIdx] : "";
+            return IsJsonEditingMode()
+                ? ((u32)itemIdx < sizeof(kItemNamesIconJson) / sizeof(kItemNamesIconJson[0]) ? kItemNamesIconJson[itemIdx] : "")
+                : ((u32)itemIdx < sizeof(kItemNamesIcon) / sizeof(kItemNamesIcon[0]) ? kItemNamesIcon[itemIdx] : "");
         case UI_SUBMENU_ROMNAME:
-            return (u32)itemIdx < 8 ? kItemNamesRomName[itemIdx] : "";
+            return IsJsonEditingMode()
+                ? ((u32)itemIdx < sizeof(kItemNamesRomNameJson) / sizeof(kItemNamesRomNameJson[0]) ? kItemNamesRomNameJson[itemIdx] : "")
+                : ((u32)itemIdx < sizeof(kItemNamesRomName) / sizeof(kItemNamesRomName[0]) ? kItemNamesRomName[itemIdx] : "");
         case UI_SUBMENU_FILENAME:
-            return (u32)itemIdx < 9 ? kItemNamesFileName[itemIdx] : "";
+            return IsJsonEditingMode()
+                ? ((u32)itemIdx < sizeof(kItemNamesFileNameJson) / sizeof(kItemNamesFileNameJson[0]) ? kItemNamesFileNameJson[itemIdx] : "")
+                : ((u32)itemIdx < sizeof(kItemNamesFileName) / sizeof(kItemNamesFileName[0]) ? kItemNamesFileName[itemIdx] : "");
         case UI_SUBMENU_THEMECOLOR:
-            return (u32)itemIdx < 5 ? kItemNamesThemeColor[itemIdx] : "";
+            return (u32)itemIdx < sizeof(kItemNamesThemeColor) / sizeof(kItemNamesThemeColor[0]) ? kItemNamesThemeColor[itemIdx] : "";
         default:
             return "";
     }
@@ -590,6 +778,28 @@ void LayoutEditorBottomSheetView::GetItemValueText(
     buf[0] = '\0';
 
     const LayoutData& d = _layoutService->GetCurrentLayout();
+    const bool jsonMode = IsJsonEditingMode();
+    auto getSelectedRomRow = [&]() -> const LayoutElement&
+    {
+        if (_romNameSelectedLine == 0) return d.romNameRow1;
+        if (_romNameSelectedLine == 1) return d.romNameRow2;
+        return d.romNameRow3;
+    };
+    auto getSelectedBannerListColor = [&](int channel) -> u8
+    {
+        switch (_romNameSelectedLine)
+        {
+            case 0:
+                return channel == 0 ? d.themeVisuals.bannerListTextLine0ColorR
+                    : (channel == 1 ? d.themeVisuals.bannerListTextLine0ColorG : d.themeVisuals.bannerListTextLine0ColorB);
+            case 1:
+                return channel == 0 ? d.themeVisuals.bannerListTextLine1ColorR
+                    : (channel == 1 ? d.themeVisuals.bannerListTextLine1ColorG : d.themeVisuals.bannerListTextLine1ColorB);
+            default:
+                return channel == 0 ? d.themeVisuals.bannerListTextLine2ColorR
+                    : (channel == 1 ? d.themeVisuals.bannerListTextLine2ColorG : d.themeVisuals.bannerListTextLine2ColorB);
+        }
+    };
 
     #define WRITE_VISIBLE(v) mini_snprintf(buf, bufLen, "%s", (v) ? "On" : "Off")
     #define WRITE_COORD(v)   mini_snprintf(buf, bufLen, "%d", (int)(v))
@@ -609,6 +819,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 6: WRITE_COORD(d.dateTime1.colorR); break;
                 case 7: WRITE_COORD(d.dateTime1.colorG); break;
                 case 8: WRITE_COORD(d.dateTime1.colorB); break;
+                case 9: WRITE_COORD(d.dateTime1.blendR); break;
+                case 10: WRITE_COORD(d.dateTime1.blendG); break;
+                case 11: WRITE_COORD(d.dateTime1.blendB); break;
             }
             break;
         case UI_SUBMENU_DATETIME2:
@@ -623,6 +836,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 6: WRITE_COORD(d.dateTime2.colorR); break;
                 case 7: WRITE_COORD(d.dateTime2.colorG); break;
                 case 8: WRITE_COORD(d.dateTime2.colorB); break;
+                case 9: WRITE_COORD(d.dateTime2.blendR); break;
+                case 10: WRITE_COORD(d.dateTime2.blendG); break;
+                case 11: WRITE_COORD(d.dateTime2.blendB); break;
             }
             break;
         case UI_SUBMENU_USERNAME:
@@ -635,6 +851,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 4: WRITE_COORD(d.username.colorR); break;
                 case 5: WRITE_COORD(d.username.colorG); break;
                 case 6: WRITE_COORD(d.username.colorB); break;
+                case 7: WRITE_COORD(d.username.blendR); break;
+                case 8: WRITE_COORD(d.username.blendG); break;
+                case 9: WRITE_COORD(d.username.blendB); break;
             }
             break;
         case UI_SUBMENU_GAME_TITLE:
@@ -647,6 +866,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 4: WRITE_COORD(d.gameTitle.colorR); break;
                 case 5: WRITE_COORD(d.gameTitle.colorG); break;
                 case 6: WRITE_COORD(d.gameTitle.colorB); break;
+                case 7: WRITE_COORD(d.gameTitle.blendR); break;
+                case 8: WRITE_COORD(d.gameTitle.blendG); break;
+                case 9: WRITE_COORD(d.gameTitle.blendB); break;
             }
             break;
         case UI_SUBMENU_PREFIX:
@@ -663,6 +885,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 8: WRITE_COORD(d.prefix.colorR); break;
                 case 9: WRITE_COORD(d.prefix.colorG); break;
                 case 10: WRITE_COORD(d.prefix.colorB); break;
+                case 11: WRITE_COORD(d.prefix.blendR); break;
+                case 12: WRITE_COORD(d.prefix.blendG); break;
+                case 13: WRITE_COORD(d.prefix.blendB); break;
             }
             break;
         case UI_SUBMENU_TITLE_ID:
@@ -676,13 +901,19 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 5: WRITE_COORD(d.TitleID.colorR); break;
                 case 6: WRITE_COORD(d.TitleID.colorG); break;
                 case 7: WRITE_COORD(d.TitleID.colorB); break;
-                case 8: WRITE_VISIBLE(d.TitleID.showLabelText); break;
-                case 9: WRITE_FONT(d.TitleID.labelFont); break;
-                case 10: WRITE_COORD(d.TitleID.labelX); break;
-                case 11: WRITE_COORD(d.TitleID.labelY); break;
-                case 12: WRITE_COORD(d.TitleID.labelColorR); break;
-                case 13: WRITE_COORD(d.TitleID.labelColorG); break;
-                case 14: WRITE_COORD(d.TitleID.labelColorB); break;
+                case 8: WRITE_COORD(d.TitleID.blendR); break;
+                case 9: WRITE_COORD(d.TitleID.blendG); break;
+                case 10: WRITE_COORD(d.TitleID.blendB); break;
+                case 11: WRITE_VISIBLE(d.TitleID.showLabelText); break;
+                case 12: WRITE_FONT(d.TitleID.labelFont); break;
+                case 13: WRITE_COORD(d.TitleID.labelX); break;
+                case 14: WRITE_COORD(d.TitleID.labelY); break;
+                case 15: WRITE_COORD(d.TitleID.labelColorR); break;
+                case 16: WRITE_COORD(d.TitleID.labelColorG); break;
+                case 17: WRITE_COORD(d.TitleID.labelColorB); break;
+                case 18: WRITE_COORD(d.TitleID.labelBlendR); break;
+                case 19: WRITE_COORD(d.TitleID.labelBlendG); break;
+                case 20: WRITE_COORD(d.TitleID.labelBlendB); break;
             }
             break;
         case UI_SUBMENU_REGION:
@@ -696,6 +927,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 5: WRITE_COORD(d.region.colorR); break;
                 case 6: WRITE_COORD(d.region.colorG); break;
                 case 7: WRITE_COORD(d.region.colorB); break;
+                case 8: WRITE_COORD(d.region.blendR); break;
+                case 9: WRITE_COORD(d.region.blendG); break;
+                case 10: WRITE_COORD(d.region.blendB); break;
             }
             break;
         case UI_SUBMENU_CRC:
@@ -708,6 +942,9 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 4: WRITE_COORD(d.crc.colorR); break;
                 case 5: WRITE_COORD(d.crc.colorG); break;
                 case 6: WRITE_COORD(d.crc.colorB); break;
+                case 7: WRITE_COORD(d.crc.blendR); break;
+                case 8: WRITE_COORD(d.crc.blendG); break;
+                case 9: WRITE_COORD(d.crc.blendB); break;
             }
             break;
         case UI_SUBMENU_VERSION:
@@ -720,77 +957,142 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 4: WRITE_COORD(d.version.colorR); break;
                 case 5: WRITE_COORD(d.version.colorG); break;
                 case 6: WRITE_COORD(d.version.colorB); break;
+                case 7: WRITE_COORD(d.version.blendR); break;
+                case 8: WRITE_COORD(d.version.blendG); break;
+                case 9: WRITE_COORD(d.version.blendB); break;
             }
             break;
         case UI_SUBMENU_BOXART:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: WRITE_VISIBLE(d.boxArt.visible); break;
-                case 1: WRITE_COORD(d.boxArt.x); break;
-                case 2: WRITE_COORD(d.boxArt.y); break;
+                switch (itemIdx)
+                {
+                    case 0: WRITE_COORD(d.boxArt.x); break;
+                    case 1: WRITE_COORD(d.boxArt.y); break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: WRITE_VISIBLE(d.boxArt.visible); break;
+                    case 1: WRITE_COORD(d.boxArt.x); break;
+                    case 2: WRITE_COORD(d.boxArt.y); break;
+                }
             }
             break;
         case UI_SUBMENU_ICON:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: WRITE_VISIBLE(d.icon.visible); break;
-                case 1: WRITE_COORD(d.icon.x); break;
-                case 2: WRITE_COORD(d.icon.y); break;
+                switch (itemIdx)
+                {
+                    case 0: WRITE_COORD(d.icon.x); break;
+                    case 1: WRITE_COORD(d.icon.y); break;
+                    case 2: WRITE_COORD(d.themeVisuals.topIconBlendR); break;
+                    case 3: WRITE_COORD(d.themeVisuals.topIconBlendG); break;
+                    case 4: WRITE_COORD(d.themeVisuals.topIconBlendB); break;
+                    case 5: WRITE_COORD(d.themeVisuals.gridIconBlendR); break;
+                    case 6: WRITE_COORD(d.themeVisuals.gridIconBlendG); break;
+                    case 7: WRITE_COORD(d.themeVisuals.gridIconBlendB); break;
+                    case 8: WRITE_COORD(d.themeVisuals.bannerListIconBlendR); break;
+                    case 9: WRITE_COORD(d.themeVisuals.bannerListIconBlendG); break;
+                    case 10: WRITE_COORD(d.themeVisuals.bannerListIconBlendB); break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: WRITE_VISIBLE(d.icon.visible); break;
+                    case 1: WRITE_COORD(d.icon.x); break;
+                    case 2: WRITE_COORD(d.icon.y); break;
+                    case 3: WRITE_COORD(d.themeVisuals.topIconBlendR); break;
+                    case 4: WRITE_COORD(d.themeVisuals.topIconBlendG); break;
+                    case 5: WRITE_COORD(d.themeVisuals.topIconBlendB); break;
+                    case 6: WRITE_COORD(d.themeVisuals.gridIconBlendR); break;
+                    case 7: WRITE_COORD(d.themeVisuals.gridIconBlendG); break;
+                    case 8: WRITE_COORD(d.themeVisuals.gridIconBlendB); break;
+                    case 9: WRITE_COORD(d.themeVisuals.bannerListIconBlendR); break;
+                    case 10: WRITE_COORD(d.themeVisuals.bannerListIconBlendG); break;
+                    case 11: WRITE_COORD(d.themeVisuals.bannerListIconBlendB); break;
+                }
             }
             break;
         case UI_SUBMENU_ROMNAME:
-            switch (itemIdx)
+        {
+            const LayoutElement& selectedRomRow = getSelectedRomRow();
+            if (jsonMode)
             {
-                case 0: mini_snprintf(buf, bufLen, "%d", _romNameSelectedLine + 1); break;
-                case 1:
-                    if (_romNameSelectedLine == 0) WRITE_VISIBLE(d.romNameRow1.visible);
-                    else if (_romNameSelectedLine == 1) WRITE_VISIBLE(d.romNameRow2.visible);
-                    else WRITE_VISIBLE(d.romNameRow3.visible);
-                    break;
-                case 2:
-                    if (_romNameSelectedLine == 0) WRITE_COORD(d.romNameRow1.x);
-                    else if (_romNameSelectedLine == 1) WRITE_COORD(d.romNameRow2.x);
-                    else WRITE_COORD(d.romNameRow3.x);
-                    break;
-                case 3:
-                    if (_romNameSelectedLine == 0) WRITE_COORD(d.romNameRow1.y);
-                    else if (_romNameSelectedLine == 1) WRITE_COORD(d.romNameRow2.y);
-                    else WRITE_COORD(d.romNameRow3.y);
-                    break;
-                case 4:
-                    if (_romNameSelectedLine == 0) WRITE_FONT(d.romNameRow1.font);
-                    else if (_romNameSelectedLine == 1) WRITE_FONT(d.romNameRow2.font);
-                    else WRITE_FONT(d.romNameRow3.font);
-                    break;
-                case 5:
-                    if (_romNameSelectedLine == 0) WRITE_COORD(d.romNameRow1.colorR);
-                    else if (_romNameSelectedLine == 1) WRITE_COORD(d.romNameRow2.colorR);
-                    else WRITE_COORD(d.romNameRow3.colorR);
-                    break;
-                case 6:
-                    if (_romNameSelectedLine == 0) WRITE_COORD(d.romNameRow1.colorG);
-                    else if (_romNameSelectedLine == 1) WRITE_COORD(d.romNameRow2.colorG);
-                    else WRITE_COORD(d.romNameRow3.colorG);
-                    break;
-                case 7:
-                    if (_romNameSelectedLine == 0) WRITE_COORD(d.romNameRow1.colorB);
-                    else if (_romNameSelectedLine == 1) WRITE_COORD(d.romNameRow2.colorB);
-                    else WRITE_COORD(d.romNameRow3.colorB);
-                    break;
+                switch (itemIdx)
+                {
+                    case 0: mini_snprintf(buf, bufLen, "%d", _romNameSelectedLine + 1); break;
+                    case 1: WRITE_COORD(selectedRomRow.x); break;
+                    case 2: WRITE_COORD(selectedRomRow.y); break;
+                    case 3: WRITE_COORD(selectedRomRow.colorR); break;
+                    case 4: WRITE_COORD(selectedRomRow.colorG); break;
+                    case 5: WRITE_COORD(selectedRomRow.colorB); break;
+                    case 6: WRITE_COORD(selectedRomRow.blendR); break;
+                    case 7: WRITE_COORD(selectedRomRow.blendG); break;
+                    case 8: WRITE_COORD(selectedRomRow.blendB); break;
+                    case 9: WRITE_COORD(getSelectedBannerListColor(0)); break;
+                    case 10: WRITE_COORD(getSelectedBannerListColor(1)); break;
+                    case 11: WRITE_COORD(getSelectedBannerListColor(2)); break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: mini_snprintf(buf, bufLen, "%d", _romNameSelectedLine + 1); break;
+                    case 1: WRITE_VISIBLE(selectedRomRow.visible); break;
+                    case 2: WRITE_COORD(selectedRomRow.x); break;
+                    case 3: WRITE_COORD(selectedRomRow.y); break;
+                    case 4: WRITE_FONT(selectedRomRow.font); break;
+                    case 5: WRITE_COORD(selectedRomRow.colorR); break;
+                    case 6: WRITE_COORD(selectedRomRow.colorG); break;
+                    case 7: WRITE_COORD(selectedRomRow.colorB); break;
+                    case 8: WRITE_COORD(selectedRomRow.blendR); break;
+                    case 9: WRITE_COORD(selectedRomRow.blendG); break;
+                    case 10: WRITE_COORD(selectedRomRow.blendB); break;
+                    case 11: WRITE_COORD(getSelectedBannerListColor(0)); break;
+                    case 12: WRITE_COORD(getSelectedBannerListColor(1)); break;
+                    case 13: WRITE_COORD(getSelectedBannerListColor(2)); break;
+                }
             }
             break;
+        }
         case UI_SUBMENU_FILENAME:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: WRITE_VISIBLE(d.fileName.visible); break;
-                case 1: WRITE_COORD(d.fileName.x); break;
-                case 2: WRITE_COORD(d.fileName.y); break;
-                case 3: WRITE_FONT(d.fileName.font); break;
-                case 4: mini_snprintf(buf, bufLen, "%s", d.fileName.scroll ? "On" : "Off"); break;
-                case 5: WRITE_COORD(d.fileName.scrollSpeed); break;
-                case 6: WRITE_COORD(d.fileName.colorR); break;
-                case 7: WRITE_COORD(d.fileName.colorG); break;
-                case 8: WRITE_COORD(d.fileName.colorB); break;
+                switch (itemIdx)
+                {
+                    case 0: WRITE_COORD(d.fileName.x); break;
+                    case 1: WRITE_COORD(d.fileName.y); break;
+                    case 2: WRITE_COORD(d.fileName.colorR); break;
+                    case 3: WRITE_COORD(d.fileName.colorG); break;
+                    case 4: WRITE_COORD(d.fileName.colorB); break;
+                    case 5: WRITE_COORD(d.fileName.blendR); break;
+                    case 6: WRITE_COORD(d.fileName.blendG); break;
+                    case 7: WRITE_COORD(d.fileName.blendB); break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: WRITE_VISIBLE(d.fileName.visible); break;
+                    case 1: WRITE_COORD(d.fileName.x); break;
+                    case 2: WRITE_COORD(d.fileName.y); break;
+                    case 3: WRITE_FONT(d.fileName.font); break;
+                    case 4: mini_snprintf(buf, bufLen, "%s", d.fileName.scroll ? "On" : "Off"); break;
+                    case 5: WRITE_COORD(d.fileName.scrollSpeed); break;
+                    case 6: WRITE_COORD(d.fileName.colorR); break;
+                    case 7: WRITE_COORD(d.fileName.colorG); break;
+                    case 8: WRITE_COORD(d.fileName.colorB); break;
+                    case 9: WRITE_COORD(d.fileName.blendR); break;
+                    case 10: WRITE_COORD(d.fileName.blendG); break;
+                    case 11: WRITE_COORD(d.fileName.blendB); break;
+                }
             }
             break;
         case UI_SUBMENU_THEMECOLOR:
@@ -801,6 +1103,7 @@ void LayoutEditorBottomSheetView::GetItemValueText(
                 case 1: mini_snprintf(buf, bufLen, "%d", _themeColorG); break;
                 case 2: mini_snprintf(buf, bufLen, "%d", _themeColorB); break;
                 case 3: mini_snprintf(buf, bufLen, "%s", _themeDarkMode ? "True" : "False"); break;
+                case 4: mini_snprintf(buf, bufLen, "Apply"); break;
             }
             break;
     }
@@ -813,6 +1116,8 @@ void LayoutEditorBottomSheetView::GetItemValueText(
 void LayoutEditorBottomSheetView::ChangeItemValue(int subMenu, int itemIdx, int delta)
 {
     LayoutData& d = _layoutService->GetCurrentLayoutMutable();
+    const bool jsonMode = IsJsonEditingMode();
+    bool changed = false;
 
     auto cycleU8 = [](u8& v, int dv, u8 count) {
         int n = ((int)(v % count) + dv % (int)count + (int)count) % (int)count;
@@ -823,216 +1128,353 @@ void LayoutEditorBottomSheetView::ChangeItemValue(int subMenu, int itemIdx, int 
     auto changeX = [&](s16& v) { ChangeWrappedCoord(v, delta, -50, 280); };
     auto changeY = [&](s16& v) { ChangeWrappedCoord(v, delta, -30, 200); };
     auto changeColor = [&](u8& v) { v = (u8)WrapRange((int)v + delta, 0, 255); };
+    auto getSelectedRomRow = [&]() -> LayoutElement&
+    {
+        if (_romNameSelectedLine == 0) return d.romNameRow1;
+        if (_romNameSelectedLine == 1) return d.romNameRow2;
+        return d.romNameRow3;
+    };
+    auto getSelectedBannerListColor = [&](int channel) -> u8&
+    {
+        if (_romNameSelectedLine == 0)
+        {
+            if (channel == 0) return d.themeVisuals.bannerListTextLine0ColorR;
+            if (channel == 1) return d.themeVisuals.bannerListTextLine0ColorG;
+            return d.themeVisuals.bannerListTextLine0ColorB;
+        }
+        if (_romNameSelectedLine == 1)
+        {
+            if (channel == 0) return d.themeVisuals.bannerListTextLine1ColorR;
+            if (channel == 1) return d.themeVisuals.bannerListTextLine1ColorG;
+            return d.themeVisuals.bannerListTextLine1ColorB;
+        }
+
+        if (channel == 0) return d.themeVisuals.bannerListTextLine2ColorR;
+        if (channel == 1) return d.themeVisuals.bannerListTextLine2ColorG;
+        return d.themeVisuals.bannerListTextLine2ColorB;
+    };
 
     switch (subMenu)
     {
         case UI_SUBMENU_DATETIME1:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.dateTime1.visible); break;
-                case 1: changeX(d.dateTime1.x); break;
-                case 2: changeY(d.dateTime1.y); break;
-                case 3: cycleU8(d.dateTime1.format, delta, LAYOUT_FORMAT_COUNT); break;
-                case 4: cycleU8(d.dateTime1.separator, delta, LAYOUT_SEP_COUNT); break;
-                case 5: cycleU8(d.dateTime1.font, delta, LAYOUT_FONT_COUNT); break;
-                case 6: changeColor(d.dateTime1.colorR); break;
-                case 7: changeColor(d.dateTime1.colorG); break;
-                case 8: changeColor(d.dateTime1.colorB); break;
+                case 0: toggleU8(d.dateTime1.visible); changed = true; break;
+                case 1: changeX(d.dateTime1.x); changed = true; break;
+                case 2: changeY(d.dateTime1.y); changed = true; break;
+                case 3: cycleU8(d.dateTime1.format, delta, LAYOUT_FORMAT_COUNT); changed = true; break;
+                case 4: cycleU8(d.dateTime1.separator, delta, LAYOUT_SEP_COUNT); changed = true; break;
+                case 5: cycleU8(d.dateTime1.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 6: changeColor(d.dateTime1.colorR); changed = true; break;
+                case 7: changeColor(d.dateTime1.colorG); changed = true; break;
+                case 8: changeColor(d.dateTime1.colorB); changed = true; break;
+                case 9: changeColor(d.dateTime1.blendR); changed = true; break;
+                case 10: changeColor(d.dateTime1.blendG); changed = true; break;
+                case 11: changeColor(d.dateTime1.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_DATETIME2:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.dateTime2.visible); break;
-                case 1: changeX(d.dateTime2.x); break;
-                case 2: changeY(d.dateTime2.y); break;
-                case 3: cycleU8(d.dateTime2.format, delta, LAYOUT_FORMAT_COUNT); break;
-                case 4: cycleU8(d.dateTime2.separator, delta, LAYOUT_SEP_COUNT); break;
-                case 5: cycleU8(d.dateTime2.font, delta, LAYOUT_FONT_COUNT); break;
-                case 6: changeColor(d.dateTime2.colorR); break;
-                case 7: changeColor(d.dateTime2.colorG); break;
-                case 8: changeColor(d.dateTime2.colorB); break;
+                case 0: toggleU8(d.dateTime2.visible); changed = true; break;
+                case 1: changeX(d.dateTime2.x); changed = true; break;
+                case 2: changeY(d.dateTime2.y); changed = true; break;
+                case 3: cycleU8(d.dateTime2.format, delta, LAYOUT_FORMAT_COUNT); changed = true; break;
+                case 4: cycleU8(d.dateTime2.separator, delta, LAYOUT_SEP_COUNT); changed = true; break;
+                case 5: cycleU8(d.dateTime2.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 6: changeColor(d.dateTime2.colorR); changed = true; break;
+                case 7: changeColor(d.dateTime2.colorG); changed = true; break;
+                case 8: changeColor(d.dateTime2.colorB); changed = true; break;
+                case 9: changeColor(d.dateTime2.blendR); changed = true; break;
+                case 10: changeColor(d.dateTime2.blendG); changed = true; break;
+                case 11: changeColor(d.dateTime2.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_USERNAME:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.username.visible); break;
-                case 1: changeX(d.username.x); break;
-                case 2: changeY(d.username.y); break;
-                case 3: cycleU8(d.username.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: changeColor(d.username.colorR); break;
-                case 5: changeColor(d.username.colorG); break;
-                case 6: changeColor(d.username.colorB); break;
+                case 0: toggleU8(d.username.visible); changed = true; break;
+                case 1: changeX(d.username.x); changed = true; break;
+                case 2: changeY(d.username.y); changed = true; break;
+                case 3: cycleU8(d.username.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: changeColor(d.username.colorR); changed = true; break;
+                case 5: changeColor(d.username.colorG); changed = true; break;
+                case 6: changeColor(d.username.colorB); changed = true; break;
+                case 7: changeColor(d.username.blendR); changed = true; break;
+                case 8: changeColor(d.username.blendG); changed = true; break;
+                case 9: changeColor(d.username.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_GAME_TITLE:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.gameTitle.visible); break;
-                case 1: changeX(d.gameTitle.x); break;
-                case 2: changeY(d.gameTitle.y); break;
-                case 3: cycleU8(d.gameTitle.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: changeColor(d.gameTitle.colorR); break;
-                case 5: changeColor(d.gameTitle.colorG); break;
-                case 6: changeColor(d.gameTitle.colorB); break;
+                case 0: toggleU8(d.gameTitle.visible); changed = true; break;
+                case 1: changeX(d.gameTitle.x); changed = true; break;
+                case 2: changeY(d.gameTitle.y); changed = true; break;
+                case 3: cycleU8(d.gameTitle.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: changeColor(d.gameTitle.colorR); changed = true; break;
+                case 5: changeColor(d.gameTitle.colorG); changed = true; break;
+                case 6: changeColor(d.gameTitle.colorB); changed = true; break;
+                case 7: changeColor(d.gameTitle.blendR); changed = true; break;
+                case 8: changeColor(d.gameTitle.blendG); changed = true; break;
+                case 9: changeColor(d.gameTitle.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_PREFIX:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.prefix.visible); break;
-                case 1: changeX(d.prefix.x); break;
-                case 2: changeY(d.prefix.y); break;
-                case 3: cycleU8(d.prefix.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: toggleU8(d.prefix.trailingDash); break;
-                case 5: cycleU8(d.prefix.gbaPrefixMode, delta, LAYOUT_PREFIX_GBA_COUNT); break;
-                case 6: cycleU8(d.prefix.ntrPrefixMode, delta, LAYOUT_PREFIX_NTR_COUNT); break;
-                case 7: cycleU8(d.prefix.twlPrefixMode, delta, LAYOUT_PREFIX_TWL_COUNT); break;
-                case 8: changeColor(d.prefix.colorR); break;
-                case 9: changeColor(d.prefix.colorG); break;
-                case 10: changeColor(d.prefix.colorB); break;
+                case 0: toggleU8(d.prefix.visible); changed = true; break;
+                case 1: changeX(d.prefix.x); changed = true; break;
+                case 2: changeY(d.prefix.y); changed = true; break;
+                case 3: cycleU8(d.prefix.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: toggleU8(d.prefix.trailingDash); changed = true; break;
+                case 5: cycleU8(d.prefix.gbaPrefixMode, delta, LAYOUT_PREFIX_GBA_COUNT); changed = true; break;
+                case 6: cycleU8(d.prefix.ntrPrefixMode, delta, LAYOUT_PREFIX_NTR_COUNT); changed = true; break;
+                case 7: cycleU8(d.prefix.twlPrefixMode, delta, LAYOUT_PREFIX_TWL_COUNT); changed = true; break;
+                case 8: changeColor(d.prefix.colorR); changed = true; break;
+                case 9: changeColor(d.prefix.colorG); changed = true; break;
+                case 10: changeColor(d.prefix.colorB); changed = true; break;
+                case 11: changeColor(d.prefix.blendR); changed = true; break;
+                case 12: changeColor(d.prefix.blendG); changed = true; break;
+                case 13: changeColor(d.prefix.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_TITLE_ID:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.TitleID.visible); break;
-                case 1: changeX(d.TitleID.x); break;
-                case 2: changeY(d.TitleID.y); break;
-                case 3: cycleU8(d.TitleID.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: toggleU8(d.TitleID.trailingDash); break;
-                case 5: changeColor(d.TitleID.colorR); break;
-                case 6: changeColor(d.TitleID.colorG); break;
-                case 7: changeColor(d.TitleID.colorB); break;
-                case 8: toggleU8(d.TitleID.showLabelText); break;
-                case 9: cycleU8(d.TitleID.labelFont, delta, LAYOUT_FONT_COUNT); break;
-                case 10: changeX(d.TitleID.labelX); break;
-                case 11: changeY(d.TitleID.labelY); break;
-                case 12: changeColor(d.TitleID.labelColorR); break;
-                case 13: changeColor(d.TitleID.labelColorG); break;
-                case 14: changeColor(d.TitleID.labelColorB); break;
+                case 0: toggleU8(d.TitleID.visible); changed = true; break;
+                case 1: changeX(d.TitleID.x); changed = true; break;
+                case 2: changeY(d.TitleID.y); changed = true; break;
+                case 3: cycleU8(d.TitleID.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: toggleU8(d.TitleID.trailingDash); changed = true; break;
+                case 5: changeColor(d.TitleID.colorR); changed = true; break;
+                case 6: changeColor(d.TitleID.colorG); changed = true; break;
+                case 7: changeColor(d.TitleID.colorB); changed = true; break;
+                case 8: changeColor(d.TitleID.blendR); changed = true; break;
+                case 9: changeColor(d.TitleID.blendG); changed = true; break;
+                case 10: changeColor(d.TitleID.blendB); changed = true; break;
+                case 11: toggleU8(d.TitleID.showLabelText); changed = true; break;
+                case 12: cycleU8(d.TitleID.labelFont, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 13: changeX(d.TitleID.labelX); changed = true; break;
+                case 14: changeY(d.TitleID.labelY); changed = true; break;
+                case 15: changeColor(d.TitleID.labelColorR); changed = true; break;
+                case 16: changeColor(d.TitleID.labelColorG); changed = true; break;
+                case 17: changeColor(d.TitleID.labelColorB); changed = true; break;
+                case 18: changeColor(d.TitleID.labelBlendR); changed = true; break;
+                case 19: changeColor(d.TitleID.labelBlendG); changed = true; break;
+                case 20: changeColor(d.TitleID.labelBlendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_REGION:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.region.visible); break;
-                case 1: changeX(d.region.x); break;
-                case 2: changeY(d.region.y); break;
-                case 3: cycleU8(d.region.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: toggleU8(d.region.trailingDash); break;
-                case 5: changeColor(d.region.colorR); break;
-                case 6: changeColor(d.region.colorG); break;
-                case 7: changeColor(d.region.colorB); break;
+                case 0: toggleU8(d.region.visible); changed = true; break;
+                case 1: changeX(d.region.x); changed = true; break;
+                case 2: changeY(d.region.y); changed = true; break;
+                case 3: cycleU8(d.region.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: toggleU8(d.region.trailingDash); changed = true; break;
+                case 5: changeColor(d.region.colorR); changed = true; break;
+                case 6: changeColor(d.region.colorG); changed = true; break;
+                case 7: changeColor(d.region.colorB); changed = true; break;
+                case 8: changeColor(d.region.blendR); changed = true; break;
+                case 9: changeColor(d.region.blendG); changed = true; break;
+                case 10: changeColor(d.region.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_CRC:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.crc.visible); break;
-                case 1: changeX(d.crc.x); break;
-                case 2: changeY(d.crc.y); break;
-                case 3: cycleU8(d.crc.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: changeColor(d.crc.colorR); break;
-                case 5: changeColor(d.crc.colorG); break;
-                case 6: changeColor(d.crc.colorB); break;
+                case 0: toggleU8(d.crc.visible); changed = true; break;
+                case 1: changeX(d.crc.x); changed = true; break;
+                case 2: changeY(d.crc.y); changed = true; break;
+                case 3: cycleU8(d.crc.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: changeColor(d.crc.colorR); changed = true; break;
+                case 5: changeColor(d.crc.colorG); changed = true; break;
+                case 6: changeColor(d.crc.colorB); changed = true; break;
+                case 7: changeColor(d.crc.blendR); changed = true; break;
+                case 8: changeColor(d.crc.blendG); changed = true; break;
+                case 9: changeColor(d.crc.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_VERSION:
             switch (itemIdx)
             {
-                case 0: toggleU8(d.version.visible); break;
-                case 1: changeX(d.version.x); break;
-                case 2: changeY(d.version.y); break;
-                case 3: cycleU8(d.version.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: changeColor(d.version.colorR); break;
-                case 5: changeColor(d.version.colorG); break;
-                case 6: changeColor(d.version.colorB); break;
+                case 0: toggleU8(d.version.visible); changed = true; break;
+                case 1: changeX(d.version.x); changed = true; break;
+                case 2: changeY(d.version.y); changed = true; break;
+                case 3: cycleU8(d.version.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                case 4: changeColor(d.version.colorR); changed = true; break;
+                case 5: changeColor(d.version.colorG); changed = true; break;
+                case 6: changeColor(d.version.colorB); changed = true; break;
+                case 7: changeColor(d.version.blendR); changed = true; break;
+                case 8: changeColor(d.version.blendG); changed = true; break;
+                case 9: changeColor(d.version.blendB); changed = true; break;
             }
             break;
         case UI_SUBMENU_BOXART:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: toggleU8(d.boxArt.visible); break;
-                case 1: changeX(d.boxArt.x); break;
-                case 2: changeY(d.boxArt.y); break;
+                switch (itemIdx)
+                {
+                    case 0: changeX(d.boxArt.x); changed = true; break;
+                    case 1: changeY(d.boxArt.y); changed = true; break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: toggleU8(d.boxArt.visible); changed = true; break;
+                    case 1: changeX(d.boxArt.x); changed = true; break;
+                    case 2: changeY(d.boxArt.y); changed = true; break;
+                }
             }
             break;
         case UI_SUBMENU_ICON:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: toggleU8(d.icon.visible); break;
-                case 1: changeX(d.icon.x); break;
-                case 2: changeY(d.icon.y); break;
+                switch (itemIdx)
+                {
+                    case 0: changeX(d.icon.x); changed = true; break;
+                    case 1: changeY(d.icon.y); changed = true; break;
+                    case 2: changeColor(d.themeVisuals.topIconBlendR); changed = true; break;
+                    case 3: changeColor(d.themeVisuals.topIconBlendG); changed = true; break;
+                    case 4: changeColor(d.themeVisuals.topIconBlendB); changed = true; break;
+                    case 5: changeColor(d.themeVisuals.gridIconBlendR); changed = true; break;
+                    case 6: changeColor(d.themeVisuals.gridIconBlendG); changed = true; break;
+                    case 7: changeColor(d.themeVisuals.gridIconBlendB); changed = true; break;
+                    case 8: changeColor(d.themeVisuals.bannerListIconBlendR); changed = true; break;
+                    case 9: changeColor(d.themeVisuals.bannerListIconBlendG); changed = true; break;
+                    case 10: changeColor(d.themeVisuals.bannerListIconBlendB); changed = true; break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: toggleU8(d.icon.visible); changed = true; break;
+                    case 1: changeX(d.icon.x); changed = true; break;
+                    case 2: changeY(d.icon.y); changed = true; break;
+                    case 3: changeColor(d.themeVisuals.topIconBlendR); changed = true; break;
+                    case 4: changeColor(d.themeVisuals.topIconBlendG); changed = true; break;
+                    case 5: changeColor(d.themeVisuals.topIconBlendB); changed = true; break;
+                    case 6: changeColor(d.themeVisuals.gridIconBlendR); changed = true; break;
+                    case 7: changeColor(d.themeVisuals.gridIconBlendG); changed = true; break;
+                    case 8: changeColor(d.themeVisuals.gridIconBlendB); changed = true; break;
+                    case 9: changeColor(d.themeVisuals.bannerListIconBlendR); changed = true; break;
+                    case 10: changeColor(d.themeVisuals.bannerListIconBlendG); changed = true; break;
+                    case 11: changeColor(d.themeVisuals.bannerListIconBlendB); changed = true; break;
+                }
             }
             break;
         case UI_SUBMENU_ROMNAME:
+        {
+            LayoutElement& selectedRomRow = getSelectedRomRow();
             switch (itemIdx)
             {
                 case 0:
                     _romNameSelectedLine = WrapRange(_romNameSelectedLine + delta, 0, 2);
                     break;
                 case 1:
-                    if (_romNameSelectedLine == 0) toggleU8(d.romNameRow1.visible);
-                    else if (_romNameSelectedLine == 1) toggleU8(d.romNameRow2.visible);
-                    else toggleU8(d.romNameRow3.visible);
+                    if (jsonMode) { changeX(selectedRomRow.x); changed = true; }
+                    else { toggleU8(selectedRomRow.visible); changed = true; }
                     break;
                 case 2:
-                    if (_romNameSelectedLine == 0) changeX(d.romNameRow1.x);
-                    else if (_romNameSelectedLine == 1) changeX(d.romNameRow2.x);
-                    else changeX(d.romNameRow3.x);
+                    if (jsonMode) { changeY(selectedRomRow.y); changed = true; }
+                    else { changeX(selectedRomRow.x); changed = true; }
                     break;
                 case 3:
-                    if (_romNameSelectedLine == 0) changeY(d.romNameRow1.y);
-                    else if (_romNameSelectedLine == 1) changeY(d.romNameRow2.y);
-                    else changeY(d.romNameRow3.y);
+                    if (jsonMode) { changeColor(selectedRomRow.colorR); changed = true; }
+                    else { changeY(selectedRomRow.y); changed = true; }
                     break;
                 case 4:
-                    if (_romNameSelectedLine == 0) cycleU8(d.romNameRow1.font, delta, LAYOUT_FONT_COUNT);
-                    else if (_romNameSelectedLine == 1) cycleU8(d.romNameRow2.font, delta, LAYOUT_FONT_COUNT);
-                    else cycleU8(d.romNameRow3.font, delta, LAYOUT_FONT_COUNT);
+                    if (jsonMode) { changeColor(selectedRomRow.colorG); changed = true; }
+                    else { cycleU8(selectedRomRow.font, delta, LAYOUT_FONT_COUNT); changed = true; }
                     break;
                 case 5:
-                    if (_romNameSelectedLine == 0) changeColor(d.romNameRow1.colorR);
-                    else if (_romNameSelectedLine == 1) changeColor(d.romNameRow2.colorR);
-                    else changeColor(d.romNameRow3.colorR);
+                    if (jsonMode) { changeColor(selectedRomRow.colorB); changed = true; }
+                    else { changeColor(selectedRomRow.colorR); changed = true; }
                     break;
                 case 6:
-                    if (_romNameSelectedLine == 0) changeColor(d.romNameRow1.colorG);
-                    else if (_romNameSelectedLine == 1) changeColor(d.romNameRow2.colorG);
-                    else changeColor(d.romNameRow3.colorG);
+                    if (jsonMode) { changeColor(selectedRomRow.blendR); changed = true; }
+                    else { changeColor(selectedRomRow.colorG); changed = true; }
                     break;
                 case 7:
-                    if (_romNameSelectedLine == 0) changeColor(d.romNameRow1.colorB);
-                    else if (_romNameSelectedLine == 1) changeColor(d.romNameRow2.colorB);
-                    else changeColor(d.romNameRow3.colorB);
+                    if (jsonMode) { changeColor(selectedRomRow.blendG); changed = true; }
+                    else { changeColor(selectedRomRow.colorB); changed = true; }
+                    break;
+                case 8:
+                    if (jsonMode) { changeColor(selectedRomRow.blendB); changed = true; }
+                    else { changeColor(selectedRomRow.blendR); changed = true; }
+                    break;
+                case 9:
+                    if (jsonMode) { changeColor(getSelectedBannerListColor(0)); changed = true; }
+                    else { changeColor(selectedRomRow.blendG); changed = true; }
+                    break;
+                case 10:
+                    if (jsonMode) { changeColor(getSelectedBannerListColor(1)); changed = true; }
+                    else { changeColor(selectedRomRow.blendB); changed = true; }
+                    break;
+                case 11:
+                    if (!jsonMode) { changeColor(getSelectedBannerListColor(0)); changed = true; }
+                    else { changeColor(getSelectedBannerListColor(2)); changed = true; }
+                    break;
+                case 12:
+                    if (!jsonMode) { changeColor(getSelectedBannerListColor(1)); changed = true; }
+                    break;
+                case 13:
+                    if (!jsonMode) { changeColor(getSelectedBannerListColor(2)); changed = true; }
                     break;
             }
             break;
+        }
         case UI_SUBMENU_FILENAME:
-            switch (itemIdx)
+            if (jsonMode)
             {
-                case 0: toggleU8(d.fileName.visible); break;
-                case 1: changeX(d.fileName.x); break;
-                case 2: changeY(d.fileName.y); break;
-                case 3: cycleU8(d.fileName.font, delta, LAYOUT_FONT_COUNT); break;
-                case 4: toggleU8(d.fileName.scroll); break;
-                case 5: d.fileName.scrollSpeed = (u8)WrapRange((int)d.fileName.scrollSpeed + delta, 1, 20); break;
-                case 6: changeColor(d.fileName.colorR); break;
-                case 7: changeColor(d.fileName.colorG); break;
-                case 8: changeColor(d.fileName.colorB); break;
+                switch (itemIdx)
+                {
+                    case 0: changeX(d.fileName.x); changed = true; break;
+                    case 1: changeY(d.fileName.y); changed = true; break;
+                    case 2: changeColor(d.fileName.colorR); changed = true; break;
+                    case 3: changeColor(d.fileName.colorG); changed = true; break;
+                    case 4: changeColor(d.fileName.colorB); changed = true; break;
+                    case 5: changeColor(d.fileName.blendR); changed = true; break;
+                    case 6: changeColor(d.fileName.blendG); changed = true; break;
+                    case 7: changeColor(d.fileName.blendB); changed = true; break;
+                }
+            }
+            else
+            {
+                switch (itemIdx)
+                {
+                    case 0: toggleU8(d.fileName.visible); changed = true; break;
+                    case 1: changeX(d.fileName.x); changed = true; break;
+                    case 2: changeY(d.fileName.y); changed = true; break;
+                    case 3: cycleU8(d.fileName.font, delta, LAYOUT_FONT_COUNT); changed = true; break;
+                    case 4: toggleU8(d.fileName.scroll); changed = true; break;
+                    case 5: d.fileName.scrollSpeed = (u8)WrapRange((int)d.fileName.scrollSpeed + delta, 1, 20); changed = true; break;
+                    case 6: changeColor(d.fileName.colorR); changed = true; break;
+                    case 7: changeColor(d.fileName.colorG); changed = true; break;
+                    case 8: changeColor(d.fileName.colorB); changed = true; break;
+                    case 9: changeColor(d.fileName.blendR); changed = true; break;
+                    case 10: changeColor(d.fileName.blendG); changed = true; break;
+                    case 11: changeColor(d.fileName.blendB); changed = true; break;
+                }
             }
             break;
         case UI_SUBMENU_THEMECOLOR:
             EnsureThemeColorLoaded();
-            if (itemIdx == 0) _themeColorR = WrapRange(_themeColorR + delta, 0, 255);
-            if (itemIdx == 1) _themeColorG = WrapRange(_themeColorG + delta, 0, 255);
-            if (itemIdx == 2) _themeColorB = WrapRange(_themeColorB + delta, 0, 255);
-            if (itemIdx == 3) _themeDarkMode = !_themeDarkMode;
-            _themeColorDirty = true;
+            if (itemIdx == 0) { _themeColorR = WrapRange(_themeColorR + delta, 0, 255); changed = true; }
+            if (itemIdx == 1) { _themeColorG = WrapRange(_themeColorG + delta, 0, 255); changed = true; }
+            if (itemIdx == 2) { _themeColorB = WrapRange(_themeColorB + delta, 0, 255); changed = true; }
+            if (itemIdx == 3) { _themeDarkMode = !_themeDarkMode; changed = true; }
+            if (changed)
+                _themeColorDirty = true;
             break;
     }
+
+    if (changed)
+        ApplyLivePreviewAfterEdit(subMenu);
 }
 
 bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
@@ -1045,9 +1487,9 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
     if (_focusRow == kFocusSlot)
     {
         kind = ChoiceKind::Slot;
-        count = LAYOUT_MAX_SLOTS;
-        selectedValue = (int)_layoutService->GetCurrentSlot() - 1;
-        if (selectedValue < 0) selectedValue = 0;
+        count = GetSlotGridTotalRows();
+        InitSlotGridFromCurrent();
+        selectedValue = _slotGridRow;
         return true;
     }
 
@@ -1055,7 +1497,7 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
     {
         kind = ChoiceKind::SubMenu;
         count = GetSubMenuCount();
-        selectedValue = _currentSubMenu;
+        selectedValue = GetVisibleSubMenuIndex(_currentSubMenu);
         return true;
     }
 
@@ -1067,6 +1509,7 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
         return false;
 
     const LayoutData& d = _layoutService->GetCurrentLayout();
+    const bool jsonMode = IsJsonEditingMode();
 
     switch (_currentSubMenu)
     {
@@ -1094,7 +1537,7 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
             break;
         case UI_SUBMENU_TITLE_ID:
             if (itemIdx == 3) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.TitleID.font; return true; }
-            if (itemIdx == 9) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.TitleID.labelFont; return true; }
+            if (itemIdx == 12) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.TitleID.labelFont; return true; }
             break;
         case UI_SUBMENU_REGION:
             if (itemIdx == 3) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.region.font; return true; }
@@ -1106,7 +1549,7 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
             if (itemIdx == 3) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.version.font; return true; }
             break;
         case UI_SUBMENU_ROMNAME:
-            if (itemIdx == 4)
+            if (!jsonMode && itemIdx == 4)
             {
                 kind = ChoiceKind::Font;
                 count = LAYOUT_FONT_COUNT;
@@ -1116,7 +1559,7 @@ bool LayoutEditorBottomSheetView::GetChoiceListForCurrentFocus(
             }
             break;
         case UI_SUBMENU_FILENAME:
-            if (itemIdx == 3) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.fileName.font; return true; }
+            if (!jsonMode && itemIdx == 3) { kind = ChoiceKind::Font; count = LAYOUT_FONT_COUNT; selectedValue = d.fileName.font; return true; }
             break;
     }
 
@@ -1129,12 +1572,24 @@ const char* LayoutEditorBottomSheetView::GetChoiceLabel(ChoiceKind kind, int cho
     {
         case ChoiceKind::Slot:
         {
-            static char slotLabel[12];
-            mini_snprintf(slotLabel, sizeof(slotLabel), "Slot %d", choiceIdx + 1);
+            static char slotLabel[32];
+            if (IsSlotGridThemeBinRow(choiceIdx))
+            {
+                mini_snprintf(slotLabel, sizeof(slotLabel), "T (Theme)");
+            }
+            else if (IsSlotGridThemeJsonRow(choiceIdx))
+            {
+                mini_snprintf(slotLabel, sizeof(slotLabel), "J (Json)");
+            }
+            else
+            {
+                int base = choiceIdx * kSlotGridCols + 1;
+                mini_snprintf(slotLabel, sizeof(slotLabel), "  %d    %d    %d", base, base + 1, base + 2);
+            }
             return slotLabel;
         }
         case ChoiceKind::SubMenu:
-            return GetSubMenuName(choiceIdx);
+            return GetSubMenuName(GetVisibleSubMenuAt(choiceIdx));
         case ChoiceKind::Format:
             return (u32)choiceIdx < LAYOUT_FORMAT_COUNT ? kLayoutFormatNames[choiceIdx] : "";
         case ChoiceKind::Separator:
@@ -1155,10 +1610,49 @@ const char* LayoutEditorBottomSheetView::GetChoiceLabel(ChoiceKind kind, int cho
 void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx)
 {
     LayoutData& d = _layoutService->GetCurrentLayoutMutable();
+    const bool jsonMode = IsJsonEditingMode();
 
     if (kind == ChoiceKind::Slot)
     {
-        _layoutService->SetCurrentSlot((u32)(valueIdx + 1));
+        if (IsSlotGridThemeBinRow(_slotGridRow))
+        {
+            const bool hadThemeLayout = _layoutService->ThemeLayoutFileExists(_appliedThemeName.GetString());
+
+            if (hadThemeLayout && _layoutService->LoadThemeLayout(_appliedThemeName.GetString()))
+            {
+                LOG_DEBUG("LayoutEditor: loaded theme layout from '%s'\n", _appliedThemeName.GetString());
+            }
+            else if (_layoutService->LoadThemeDefaults(_appliedThemeName.GetString()))
+            {
+                _layoutService->SaveThemeLayout(_appliedThemeName.GetString());
+                LOG_DEBUG("LayoutEditor: created new theme layout from theme defaults for '%s'\n", _appliedThemeName.GetString());
+            }
+            else
+            {
+                _layoutService->ResetCurrentSlot();
+                _layoutService->SaveThemeLayout(_appliedThemeName.GetString());
+                LOG_DEBUG("LayoutEditor: created fallback theme layout for '%s'\n", _appliedThemeName.GetString());
+            }
+        }
+        else if (IsSlotGridThemeJsonRow(_slotGridRow))
+        {
+            if (_layoutService->LoadThemeDefaults(_appliedThemeName.GetString()))
+            {
+                LOG_DEBUG("LayoutEditor: loaded theme json defaults for '%s'\n", _appliedThemeName.GetString());
+            }
+            else
+            {
+                _layoutService->ResetCurrentSlot();
+                LOG_DEBUG("LayoutEditor: failed to load theme json defaults for '%s', using built-in defaults\n", _appliedThemeName.GetString());
+            }
+            CaptureJsonBaseline();
+        }
+        else
+        {
+            int slot = _slotGridRow * kSlotGridCols + _slotGridCol + 1;
+            _layoutService->SetCurrentSlot((u32)slot);
+        }
+        ClampCurrentSubMenu();
         EnsureItemFocusVisible();
         ClampItemScroll();
         return;
@@ -1166,7 +1660,7 @@ void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx
 
     if (kind == ChoiceKind::SubMenu)
     {
-        _currentSubMenu = valueIdx;
+        _currentSubMenu = GetVisibleSubMenuAt(valueIdx);
         EnsureItemFocusVisible();
         ClampItemScroll();
         return;
@@ -1201,7 +1695,7 @@ void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx
             break;
         case UI_SUBMENU_TITLE_ID:
             if (_choiceTargetIdx == 3 && kind == ChoiceKind::Font) d.TitleID.font = (u8)valueIdx;
-            if (_choiceTargetIdx == 9 && kind == ChoiceKind::Font) d.TitleID.labelFont = (u8)valueIdx;
+            if (_choiceTargetIdx == 12 && kind == ChoiceKind::Font) d.TitleID.labelFont = (u8)valueIdx;
             break;
         case UI_SUBMENU_REGION:
             if (_choiceTargetIdx == 3 && kind == ChoiceKind::Font) d.region.font = (u8)valueIdx;
@@ -1213,7 +1707,7 @@ void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx
             if (_choiceTargetIdx == 3 && kind == ChoiceKind::Font) d.version.font = (u8)valueIdx;
             break;
         case UI_SUBMENU_ROMNAME:
-            if (_choiceTargetIdx == 4 && kind == ChoiceKind::Font)
+            if (!jsonMode && _choiceTargetIdx == 4 && kind == ChoiceKind::Font)
             {
                 if (_romNameSelectedLine == 0) d.romNameRow1.font = (u8)valueIdx;
                 else if (_romNameSelectedLine == 1) d.romNameRow2.font = (u8)valueIdx;
@@ -1221,9 +1715,12 @@ void LayoutEditorBottomSheetView::ApplyChoiceValue(ChoiceKind kind, int valueIdx
             }
             break;
         case UI_SUBMENU_FILENAME:
-            if (_choiceTargetIdx == 3 && kind == ChoiceKind::Font) d.fileName.font = (u8)valueIdx;
+            if (!jsonMode && _choiceTargetIdx == 3 && kind == ChoiceKind::Font) d.fileName.font = (u8)valueIdx;
             break;
     }
+
+    if (jsonMode)
+        ApplyLivePreviewAfterEdit(_currentSubMenu);
 }
 
 void LayoutEditorBottomSheetView::BeginChoice(
@@ -1333,7 +1830,29 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
             if (choiceIdx < _choiceCount)
             {
                 nameLabel->SetText("");
-                valueLabel->SetText(GetChoiceLabel(_choiceKind, choiceIdx));
+
+                if (_choiceKind == ChoiceKind::Slot && !IsSlotGridSingleColumnRow(choiceIdx) && choiceIdx < kSlotGridRows)
+                {
+                    static char gridBuf[48];
+                    int base = choiceIdx * kSlotGridCols + 1;
+                    if (rowFocused)
+                    {
+                        char c0[6], c1[6], c2[6];
+                        mini_snprintf(c0, sizeof(c0), _slotGridCol == 0 ? "[%d]" : " %d ", base);
+                        mini_snprintf(c1, sizeof(c1), _slotGridCol == 1 ? "[%d]" : " %d ", base + 1);
+                        mini_snprintf(c2, sizeof(c2), _slotGridCol == 2 ? "[%d]" : " %d ", base + 2);
+                        mini_snprintf(gridBuf, sizeof(gridBuf), "%s    %s    %s", c0, c1, c2);
+                    }
+                    else
+                    {
+                        mini_snprintf(gridBuf, sizeof(gridBuf), " %d      %d      %d ", base, base + 1, base + 2);
+                    }
+                    valueLabel->SetText(gridBuf);
+                }
+                else
+                {
+                    valueLabel->SetText(GetChoiceLabel(_choiceKind, choiceIdx));
+                }
             }
             else
             {
@@ -1341,8 +1860,16 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
                 valueLabel->SetText("");
             }
 
-            nameLabel->SetPosition(LE_ITEMNAME_X + xOffset, rowY);
-            valueLabel->SetPosition(LE_ITEMVALUE_X + xOffset, rowY);
+            if (_choiceKind == ChoiceKind::Slot)
+            {
+                nameLabel->SetPosition(LE_ITEMNAME_X, rowY);
+                valueLabel->SetPosition(LE_ITEMNAME_X, rowY);
+            }
+            else
+            {
+                nameLabel->SetPosition(LE_ITEMNAME_X + xOffset, rowY);
+                valueLabel->SetPosition(LE_ITEMVALUE_X + xOffset, rowY);
+            }
         }
 
         _scrollHintLabel.SetText("");
@@ -1364,7 +1891,12 @@ void LayoutEditorBottomSheetView::UpdateAllLabels()
     {
         int rowY = _position.y + LE_ITEM_Y0_SUBMENU + topVisRow * LE_ITEM_YSTEP;
         char slotBuf[16];
-        mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[%u]" : "%u", _layoutService->GetCurrentSlot());
+        if (_layoutService->IsUsingThemeJsonLayout())
+            mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[J]" : "J");
+        else if (_layoutService->IsUsingThemeBinLayout())
+            mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[T]" : "T");
+        else
+            mini_snprintf(slotBuf, sizeof(slotBuf), _focusRow == kFocusSlot ? "[%u]" : "%u", _layoutService->GetCurrentSlot());
 
         _slotLabel.SetText(slotBuf);
         _saveLabel.SetText(_focusRow == kFocusSave ? "[Save]" : "Save");
@@ -1536,6 +2068,66 @@ bool LayoutEditorBottomSheetView::HandleInput(
 
     if (_isChoosing)
     {
+        if (_choiceKind == ChoiceKind::Slot)
+        {
+            if (upPressed)
+            {
+                if (_slotGridRow > 0)
+                {
+                    _slotGridRow--;
+                    if (_slotGridCol >= kSlotGridCols)
+                        _slotGridCol = kSlotGridCols - 1;
+                    if (IsSlotGridSingleColumnRow(_slotGridRow))
+                        _slotGridCol = 0;
+                }
+                _choiceSelected = _slotGridRow;
+                if (_choiceSelected < _choiceScroll)
+                    _choiceScroll = _choiceSelected;
+                return true;
+            }
+            else if (downPressed)
+            {
+                int maxRow = GetSlotGridTotalRows() - 1;
+                if (_slotGridRow < maxRow)
+                {
+                    _slotGridRow++;
+                    if (IsSlotGridSingleColumnRow(_slotGridRow))
+                        _slotGridCol = 0;
+                }
+                _choiceSelected = _slotGridRow;
+                if (_choiceSelected >= _choiceScroll + kNumVisibleItems)
+                    _choiceScroll = _choiceSelected - (kNumVisibleItems - 1);
+                return true;
+            }
+            else if (leftPressed)
+            {
+                if (!IsSlotGridSingleColumnRow(_slotGridRow) && _slotGridCol > 0)
+                    _slotGridCol--;
+                return true;
+            }
+            else if (rightPressed)
+            {
+                if (!IsSlotGridSingleColumnRow(_slotGridRow) && _slotGridCol < kSlotGridCols - 1)
+                    _slotGridCol++;
+                return true;
+            }
+
+            if (inputProvider.Triggered(InputKey::B))
+            {
+                CancelChoice();
+                return true;
+            }
+
+            if (inputProvider.Triggered(InputKey::A))
+            {
+                ConfirmChoice();
+                return true;
+            }
+
+            return false;
+        }
+
+        // Normal list choice navigation
         if (upPressed)
         {
             if (_choiceSelected > 0)
@@ -1577,7 +2169,9 @@ bool LayoutEditorBottomSheetView::HandleInput(
     if (inputProvider.Triggered(InputKey::L | InputKey::R))
     {
         int delta = inputProvider.Triggered(InputKey::R) ? 1 : -1;
-        _currentSubMenu = ClampInt(_currentSubMenu + delta, 0, GetSubMenuCount() - 1);
+        int visibleIndex = GetVisibleSubMenuIndex(_currentSubMenu);
+        visibleIndex = ClampInt(visibleIndex + delta, 0, GetSubMenuCount() - 1);
+        _currentSubMenu = GetVisibleSubMenuAt(visibleIndex);
         _focusRow = kFocusSubMenu;
         ClampItemScroll();
         EnsureItemFocusVisible();
@@ -1659,7 +2253,9 @@ bool LayoutEditorBottomSheetView::HandleInput(
         }
         else if (_focusRow == kFocusSubMenu)
         {
-            _currentSubMenu = ClampInt(_currentSubMenu + (delta > 0 ? 1 : -1), 0, GetSubMenuCount() - 1);
+            int visibleIndex = GetVisibleSubMenuIndex(_currentSubMenu);
+            visibleIndex = ClampInt(visibleIndex + (delta > 0 ? 1 : -1), 0, GetSubMenuCount() - 1);
+            _currentSubMenu = GetVisibleSubMenuAt(visibleIndex);
             ClampItemScroll();
             EnsureItemFocusVisible();
             consumed = true;
@@ -1683,10 +2279,42 @@ bool LayoutEditorBottomSheetView::HandleInput(
     {
         if (_focusRow == kFocusSave)
         {
-            _layoutService->SaveCurrentSlot();
+            bool layoutSavedOk = true;
+            bool themeColorSavedOk = true;
+
+            if (_layoutService->IsUsingThemeJsonLayout())
+            {
+                layoutSavedOk = _layoutService->SaveThemeJsonLayout(_appliedThemeName.GetString());
+                if (layoutSavedOk)
+                {
+                    LOG_DEBUG("LayoutEditor: saved layout to theme json '%s'\n", _appliedThemeName.GetString());
+                }
+                else
+                {
+                    LOG_DEBUG("LayoutEditor: failed to save layout to theme json '%s'\n", _appliedThemeName.GetString());
+                }
+            }
+            else if (_layoutService->IsUsingThemeBinLayout())
+            {
+                layoutSavedOk = _layoutService->SaveThemeLayout(_appliedThemeName.GetString());
+                if (layoutSavedOk)
+                {
+                    LOG_DEBUG("LayoutEditor: saved layout to theme '%s'\n", _appliedThemeName.GetString());
+                }
+                else
+                {
+                    LOG_DEBUG("LayoutEditor: failed to save layout to theme '%s'\n", _appliedThemeName.GetString());
+                }
+            }
+            else
+            {
+                _layoutService->SaveCurrentSlot();
+            }
+
             if (_themeColorDirty)
             {
-                if (SaveThemeColorToFile())
+                themeColorSavedOk = SaveThemeColorToFile();
+                if (themeColorSavedOk)
                 {
                     if (_themePreviewApplied && _materialColorScheme != nullptr)
                     {
@@ -1696,12 +2324,56 @@ bool LayoutEditorBottomSheetView::HandleInput(
                     _themeColorDirty = false;
                 }
             }
+            else if (_themePreviewApplied && _materialColorScheme != nullptr)
+            {
+                _originalMaterialColorScheme = *const_cast<MaterialColorScheme*>(_materialColorScheme);
+                _themePreviewApplied = false;
+            }
+
+            if (_layoutService->IsUsingThemeJsonLayout() && layoutSavedOk && themeColorSavedOk)
+                CaptureJsonBaseline();
+
             consumed = true;
         }
         else if (_focusRow == kFocusReset)
         {
-            _layoutService->ResetCurrentSlot();
-            if (_themeColorDirty)
+            if (_layoutService->IsUsingThemeJsonLayout())
+            {
+                const bool hadPreview = _themePreviewApplied;
+                if (hadPreview)
+                    RestoreThemeColorPreview();
+
+                if (_jsonBaselineCaptured)
+                {
+                    _layoutService->GetCurrentLayoutMutable() = _jsonBaselineLayout;
+                    _themeColorLoaded = true;
+                    _themeColorR = _jsonBaselineThemeColorR;
+                    _themeColorG = _jsonBaselineThemeColorG;
+                    _themeColorB = _jsonBaselineThemeColorB;
+                    _themeDarkMode = _jsonBaselineDarkMode;
+                    _themeColorDirty = false;
+                    if (hadPreview)
+                        ApplyThemeColorPreview();
+                }
+            }
+            else if (_layoutService->IsUsingThemeBinLayout())
+            {
+                LayoutData themeDefaults;
+                if (_layoutService->BuildThemeDefaults(_appliedThemeName.GetString(), themeDefaults))
+                {
+                    _layoutService->GetCurrentLayoutMutable() = themeDefaults;
+                }
+                else
+                {
+                    _layoutService->ResetCurrentSlot();
+                }
+            }
+            else
+            {
+                _layoutService->ResetCurrentSlot();
+            }
+
+            if (_themeColorDirty && !_layoutService->IsUsingThemeJsonLayout())
             {
                 RestoreThemeColorPreview();
                 _themeColorDirty = false;
@@ -1714,15 +2386,46 @@ bool LayoutEditorBottomSheetView::HandleInput(
         {
             if (_currentSubMenu == UI_SUBMENU_THEMECOLOR)
             {
-                if (_themePreviewApplied)
-                    RestoreThemeColorPreview();
-                _themeColorDirty = false;
-                _themeColorLoaded = false;
-                EnsureThemeColorLoaded();
+                if (_layoutService->IsUsingThemeJsonLayout() && _jsonBaselineCaptured)
+                {
+                    const bool hadPreview = _themePreviewApplied;
+                    if (hadPreview)
+                        RestoreThemeColorPreview();
+                    _themeColorLoaded = true;
+                    _themeColorR = _jsonBaselineThemeColorR;
+                    _themeColorG = _jsonBaselineThemeColorG;
+                    _themeColorB = _jsonBaselineThemeColorB;
+                    _themeDarkMode = _jsonBaselineDarkMode;
+                    _themeColorDirty = false;
+                    if (hadPreview)
+                        ApplyThemeColorPreview();
+                }
+                else
+                {
+                    if (_themePreviewApplied)
+                        RestoreThemeColorPreview();
+                    _themeColorDirty = false;
+                    _themeColorLoaded = false;
+                    EnsureThemeColorLoaded();
+                }
             }
             else
             {
-                ResetSubMenuToDefaults(_layoutService->GetCurrentLayoutMutable(), _currentSubMenu);
+                LayoutData defaults = LayoutData_Default();
+                if (_layoutService->IsUsingThemeJsonLayout() && _jsonBaselineCaptured)
+                {
+                    defaults = _jsonBaselineLayout;
+                }
+                else if (_layoutService->IsUsingThemeBinLayout())
+                {
+                    LayoutData themeDefaults;
+                    if (_layoutService->BuildThemeDefaults(_appliedThemeName.GetString(), themeDefaults))
+                    {
+                        defaults = themeDefaults;
+                    }
+                }
+
+                ResetSubMenuToDefaults(_layoutService->GetCurrentLayoutMutable(), defaults, _currentSubMenu);
             }
             consumed = true;
         }
@@ -1762,7 +2465,7 @@ bool LayoutEditorBottomSheetView::HandleInput(
                             isToggle = (itemIdx == 0 || itemIdx == 4);
                             break;
                         case UI_SUBMENU_TITLE_ID:
-                            isToggle = (itemIdx == 0 || itemIdx == 4 || itemIdx == 8);
+                            isToggle = (itemIdx == 0 || itemIdx == 4 || itemIdx == 11);
                             break;
                         case UI_SUBMENU_REGION:
                             isToggle = (itemIdx == 0 || itemIdx == 4);
@@ -1772,14 +2475,16 @@ bool LayoutEditorBottomSheetView::HandleInput(
                             isToggle = (itemIdx == 0);
                             break;
                         case UI_SUBMENU_BOXART:
+                            isToggle = !_layoutService->IsUsingThemeJsonLayout() && (itemIdx == 0);
+                            break;
                         case UI_SUBMENU_ICON:
-                            isToggle = (itemIdx == 0);
+                            isToggle = !_layoutService->IsUsingThemeJsonLayout() && (itemIdx == 0);
                             break;
                         case UI_SUBMENU_ROMNAME:
-                            isToggle = (itemIdx == 1);
+                            isToggle = !_layoutService->IsUsingThemeJsonLayout() && (itemIdx == 1);
                             break;
                         case UI_SUBMENU_FILENAME:
-                            isToggle = (itemIdx == 0 || itemIdx == 4);
+                            isToggle = !_layoutService->IsUsingThemeJsonLayout() && (itemIdx == 0 || itemIdx == 4);
                             break;
                         case UI_SUBMENU_THEMECOLOR:
                             isToggle = (itemIdx == 4);

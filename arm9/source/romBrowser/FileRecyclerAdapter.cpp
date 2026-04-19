@@ -10,8 +10,13 @@ u32 FileRecyclerAdapter::GetItemCount() const
 
 void FileRecyclerAdapter::BindView(View* view, int index) const
 {
+    EnqueueBindView(view, index, 0);
+}
+
+QueueTask<void> FileRecyclerAdapter::EnqueueBindView(View* view, int index, u32 generation) const
+{
     LOG_DEBUG("Binding %d\n", index);
-    _taskQueue->Enqueue([=, this] (const vu8& cancelRequested)
+    return _taskQueue->Enqueue([=, this] (const vu8& cancelRequested)
     {
         LOG_DEBUG("Started task to load %d\n", index);
         _fileInfoManager->LoadFileInfo(index);
@@ -21,6 +26,6 @@ void FileRecyclerAdapter::BindView(View* view, int index) const
             _fileInfoManager->ReleaseFileInfo(index);
             return TaskResult<void>::Canceled();
         }
-        return BindView(view, index, internalFileInfo, cancelRequested);
+        return BindView(view, index, generation, internalFileInfo, cancelRequested);
     });
 }

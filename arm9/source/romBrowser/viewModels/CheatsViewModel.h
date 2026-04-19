@@ -17,6 +17,7 @@ public:
     };
 
     CheatsViewModel(const FileInfo& romFileInfo, IRomBrowserController* romBrowserController);
+    ~CheatsViewModel();
 
     bool ItemActivated();
     void DisableAllCheats();

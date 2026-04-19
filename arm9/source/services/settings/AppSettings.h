@@ -16,7 +16,4 @@ public:
     u32 numberOfFileAssociations = 0;
 
     u32 layoutSlot = 1;
-
-    std::unique_ptr<String<char, 256>[]> favorites;
-    u32 numberOfFavorites = 0;
 };

@@ -15,20 +15,31 @@ CheatsViewModel::CheatsViewModel(const FileInfo& romFileInfo, IRomBrowserControl
         {
             _categoryStack[0] = _cheats.get();
             _isUsrCheatDatMissing = false;
-            _state = State::DisplayCheats;
             UpdateRomCheatStatsFromTree();
+            _state = State::DisplayCheats;
         }
         else
         {
             FILINFO usrCheatFileInfo;
-            _isUsrCheatDatMissing = f_stat("/_pico/extras/usrcheat.dat", &usrCheatFileInfo) != FR_OK;
-            _state = State::NoCheats;
+            _isUsrCheatDatMissing =
+                (f_stat("/_pico/extras/usrcheat.dat", &usrCheatFileInfo) != FR_OK) &&
+                (f_stat("/_pico/usrcheat.dat", &usrCheatFileInfo) != FR_OK);
             _romActiveCheatCount = 0;
             _romTotalCheatCount = 0;
+            _state = State::NoCheats;
         }
 
         return TaskResult<void>::Completed();
     });
+}
+
+CheatsViewModel::~CheatsViewModel()
+{
+    if (_loadCheatsTask.IsValid())
+    {
+        _loadCheatsTask.GetTask().Wait();
+        _loadCheatsTask.Dispose();
+    }
 }
 
 bool CheatsViewModel::ItemActivated()
@@ -151,12 +162,8 @@ void CheatsViewModel::Close()
 {
     if (_changed)
     {
-        _romBrowserController->GetIoTaskQueue()->Enqueue(
-            [romBrowserController = _romBrowserController, cheats = move(_cheats)] (const vu8& cancelRequested)
-            {
-                romBrowserController->GetCheatRepository().UpdateEnabledCheatsForGame(cheats);
-                return TaskResult<void>::Completed();
-            });
+        _romBrowserController->GetCheatRepository().UpdateEnabledCheatsForGame(_cheats);
+        _changed = false;
     }
 
     _romBrowserController->HideCheats();

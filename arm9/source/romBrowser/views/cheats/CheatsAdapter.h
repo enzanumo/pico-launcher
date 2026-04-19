@@ -3,6 +3,7 @@
 #include "cheats/CheatEntry.h"
 #include "CheatListItemView.h"
 
+/// @brief Recycler adapter for cheats.
 class CheatsAdapter : public RecyclerAdapter
 {
 public:
@@ -31,7 +32,7 @@ public:
     void GetViewSize(int& width, int& height) const override
     {
         width = 224;
-        height = 24;
+        height = 22;
     }
 
     View* CreateView() const override
@@ -60,6 +61,7 @@ public:
 
     void ReleaseView(View* view, int index) const override
     {
+        // Nothing to do
     }
 
 private:

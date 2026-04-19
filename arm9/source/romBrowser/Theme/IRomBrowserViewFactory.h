@@ -11,6 +11,7 @@ class VBlankTextureLoader;
 class RomBrowserViewModel;
 class IThemeFileIconFactory;
 class FileRecyclerAdapter;
+class LayoutService;
 
 class IRomBrowserViewFactory
 {
@@ -35,6 +36,8 @@ public:
     virtual FileRecyclerAdapter* CreateCoverFlowRecyclerAdapter(
         RomBrowserViewModel* viewModel, const IThemeFileIconFactory* themeFileIconFactory,
         VBlankTextureLoader* vblankTextureLoader) const = 0;
+
+    virtual void SetLayoutService(const LayoutService* /*layoutService*/) const { }
 };
 
 inline IRomBrowserViewFactory::~IRomBrowserViewFactory() { }

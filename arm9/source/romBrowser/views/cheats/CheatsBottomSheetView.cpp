@@ -5,12 +5,9 @@
 #include "gui/input/InputProvider.h"
 #include "gui/input/TouchEvent.h"
 #include "gui/VramContext.h"
-#include "gui/palette/GradientPalette.h"
-#include "gui/OamBuilder.h"
 #include "folderIcon.h"
 #include "checkboxChecked.h"
 #include "checkboxUnchecked.h"
-#include "cheatSelector.h"
 #include "core/mini-printf.h"
 #include "core/StringUtil.h"
 #include "cheats/CheatEntry.h"
@@ -19,28 +16,39 @@
 #include "CheatsBottomSheetView.h"
 
 #define TOTALC_LABEL_X      20
-#define TOTALC_LABEL_Y      8
+#define TOTALC_LABEL_Y      6
 #define TITLE_LABEL_X       20
-#define TITLE_LABEL_Y       20
+#define TITLE_LABEL_Y       18
 
 #define LIST_X              16
-#define LIST_Y              36
+#define LIST_Y              34
+#define LIST_HEIGHT         110
+
+#define DESCRIPTION_PREVIEW_X       20
+#define DESCRIPTION_PREVIEW_Y       144
+#define DESCRIPTION_PREVIEW_WIDTH   220
+#define DESCRIPTION_PREVIEW_HEIGHT  16
 
 #define TITLE_SCROLL_SEPARATOR          "   "
 #define TITLE_SCROLL_START_PAUSE_FRAMES 120
 #define TITLE_SCROLL_CYCLE_PAUSE_FRAMES 120
 #define TITLE_SCROLL_SPEED_Q8           96
 
+#define DESCRIPTION_SCROLL_SEPARATOR          "   "
+#define DESCRIPTION_SCROLL_START_PAUSE_FRAMES 120
+#define DESCRIPTION_SCROLL_CYCLE_PAUSE_FRAMES 120
+#define DESCRIPTION_SCROLL_SPEED_Q8           96
+
 CheatsBottomSheetView::CheatsBottomSheetView(std::unique_ptr<CheatsViewModel> viewModel,
     const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository,
     FocusManager* focusManager)
     : _viewModel(std::move(viewModel))
-    , _titlePrefixLabel(120, 16, 64, fontRepository->GetFont(FontType::Medium11))
     , _titleLabel(220, 16, 128, fontRepository->GetFont(FontType::Medium11))
-    , _totalCLabel(220, 16, 64, fontRepository->GetFont(FontType::Medium7_5))
+    , _totalCLabel(80, 16, 64, fontRepository->GetFont(FontType::Medium7_5))
     , _statusLabel(220, 16, 64, fontRepository->GetFont(FontType::Medium10))
+    , _descriptionPreviewLabel(DESCRIPTION_PREVIEW_WIDTH, DESCRIPTION_PREVIEW_HEIGHT, 384, fontRepository->GetFont(FontType::Medium7_5))
     , _descriptionLabel(220, 104, 512, fontRepository->GetFont(FontType::Regular10))
-    , _cheatListRecycler(std::make_unique<RecyclerView>(LIST_X, LIST_Y, 224, 124, RecyclerView::Mode::VerticalList))
+    , _cheatListRecycler(std::make_unique<RecyclerView>(LIST_X, LIST_Y, 224, LIST_HEIGHT, RecyclerView::Mode::VerticalList))
     , _materialColorScheme(materialColorScheme)
     , _fontRepository(fontRepository)
     , _focusManager(focusManager)
@@ -73,19 +81,21 @@ CheatsBottomSheetView::CheatsBottomSheetView(std::unique_ptr<CheatsViewModel> vi
         self->EnterDescriptionMode(*self->_focusManager);
     }, this);
 
-    _titlePrefixLabel.SetEllipsis(false);
     _titleLabel.SetEllipsis(false);
     _totalCLabel.SetHorizontalAlignment(Alignment::Start);
     _totalCLabel.SetEllipsis(true);
     _statusLabel.SetEllipsis(true);
     _statusLabel.SetHorizontalAlignment(Alignment::Start);
+    _descriptionPreviewLabel.SetHorizontalAlignment(Alignment::Start);
+    _descriptionPreviewLabel.SetEllipsis(false);
+    _descriptionPreviewLabel.SetText(u"");
     _descriptionLabel.SetHorizontalAlignment(Alignment::Start);
     _descriptionLabel.SetEllipsis(false);
     _descriptionLabel.SetText(u"");
+    AddChildTail(&_descriptionPreviewLabel);
     _descriptionLabel.SetParent(this);
     UpdateTitle();
     UpdateTotalC();
-    AddChildTail(&_titlePrefixLabel);
     AddChildTail(&_totalCLabel); 
     AddChildTail(&_titleLabel);
     AddChildTail(&_statusLabel);
@@ -110,10 +120,6 @@ void CheatsBottomSheetView::InitVram(const VramContext& vramContext)
         _vramOffsets.checkboxCheckedIconVramOffset = objVramManager->Alloc(checkboxCheckedTilesLen);
         dma_ntrCopy32(3, checkboxCheckedTiles,
             objVramManager->GetVramAddress(_vramOffsets.checkboxCheckedIconVramOffset), checkboxCheckedTilesLen);
-
-        _vramOffsets.cheatSelectorVramOffset = objVramManager->Alloc(cheatSelectorTilesLen);
-        dma_ntrCopy32(3, cheatSelectorTiles,
-            objVramManager->GetVramAddress(_vramOffsets.cheatSelectorVramOffset), cheatSelectorTilesLen);
     }
 
     _objVramManager = vramContext.GetObjVramManager();
@@ -124,23 +130,11 @@ void CheatsBottomSheetView::Update()
     const bool showNoCheatsMessage = _viewModel->GetState() == CheatsViewModel::State::NoCheats;
 
     _totalCLabel.SetPosition(TOTALC_LABEL_X, _position.y + TOTALC_LABEL_Y);
-    _titlePrefixLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
-
-    int titleTextX = TITLE_LABEL_X;
-    if (_titleHasPrefix)
-    {
-        titleTextX += _titlePrefixPixelWidth + 4;
-    }
-    _titleLabel.SetPosition(titleTextX, _position.y + TITLE_LABEL_Y);
-
-    int titleAvailableWidth = 220 - (titleTextX - TITLE_LABEL_X);
-    if (titleAvailableWidth < 32)
-    {
-        titleAvailableWidth = 32;
-    }
-    UpdateTitleScroll(titleAvailableWidth);
+    _titleLabel.SetPosition(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y);
+    UpdateTitleScroll(220);
 
     _statusLabel.SetPosition(TITLE_LABEL_X, _position.y + LIST_Y + 12);
+    _descriptionPreviewLabel.SetPosition(DESCRIPTION_PREVIEW_X, _position.y + DESCRIPTION_PREVIEW_Y);
     _descriptionLabel.SetPosition(TITLE_LABEL_X, _position.y + LIST_Y);
     if (showNoCheatsMessage)
     {
@@ -179,17 +173,23 @@ void CheatsBottomSheetView::Update()
         }
     }
     BottomSheetView::Update();
+    _viewModel->SetSelectedItem(_cheatListRecycler->GetSelectedItem());
+    UpdateDescriptionPreview();
+    if (_descriptionPreviewVisible)
+    {
+        UpdateDescriptionPreviewScroll(DESCRIPTION_PREVIEW_WIDTH);
+    }
     if (_isDescriptionMode)
     {
         _descriptionLabel.Update();
     }
-    _viewModel->SetSelectedItem(_cheatListRecycler->GetSelectedItem());
 }
 
 void CheatsBottomSheetView::Draw(GraphicsContext& graphicsContext)
 {
     const bool showCheatList = _viewModel->GetState() == CheatsViewModel::State::DisplayCheats && !_isDescriptionMode;
     const bool showNoCheatsMessage = _viewModel->GetState() == CheatsViewModel::State::NoCheats;
+    const bool showDescriptionPreview = _descriptionPreviewVisible && !_isDescriptionMode;
     const bool showDescriptionMode = _isDescriptionMode;
 
     graphicsContext.SetClipArea(GetBounds());
@@ -204,62 +204,36 @@ void CheatsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         graphicsContext.SetClipArea(GetBounds());
 
         auto backColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-        u32 maskPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-            GradientPalette(backColor, backColor),
-            _position.y + LIST_Y - 24, _position.y + LIST_Y);
-        auto maskOam = graphicsContext.GetOamManager().AllocOams(4);
-        OamBuilder::OamWithSize<64, 32>(LIST_X, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[0]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 64, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[1]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[2]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64 + 32, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[3]);
-
         _totalCLabel.SetBackgroundColor(backColor);
         _totalCLabel.SetForegroundColor(_materialColorScheme->onSurface);
-        _titlePrefixLabel.SetBackgroundColor(backColor);
-        _titlePrefixLabel.SetForegroundColor(_materialColorScheme->onSurface);
         _titleLabel.SetBackgroundColor(backColor);
         _titleLabel.SetForegroundColor(_materialColorScheme->onSurface);
         _statusLabel.SetBackgroundColor(backColor);
         _statusLabel.SetForegroundColor(_materialColorScheme->onSurface);
+        _descriptionPreviewLabel.SetBackgroundColor(backColor);
+        _descriptionPreviewLabel.SetForegroundColor(_materialColorScheme->GetColor(md::sys::color::onSurfaceVariant));
         _descriptionLabel.SetBackgroundColor(backColor);
         _descriptionLabel.SetForegroundColor(_materialColorScheme->onSurface);
         if (showCheatList)
         {
             _totalCLabel.Draw(graphicsContext);
         }
-        if (_titleHasPrefix)
-        {
-            _titlePrefixLabel.Draw(graphicsContext);
-        }
-
-        int titleTextX = TITLE_LABEL_X;
-        if (_titleHasPrefix)
-        {
-            titleTextX += _titlePrefixPixelWidth + 4;
-        }
-        int titleAvailableWidth = 220 - (titleTextX - TITLE_LABEL_X);
-        if (titleAvailableWidth < 1)
-        {
-            titleAvailableWidth = 1;
-        }
-        graphicsContext.SetClipArea(Rectangle(titleTextX, _position.y + TITLE_LABEL_Y, titleAvailableWidth, 16));
+        graphicsContext.SetClipArea(Rectangle(TITLE_LABEL_X, _position.y + TITLE_LABEL_Y, 220, 16));
         _titleLabel.Draw(graphicsContext);
         graphicsContext.SetClipArea(GetBounds());
         if (showNoCheatsMessage)
         {
             _statusLabel.Draw(graphicsContext);
+        }
+        if (showDescriptionPreview)
+        {
+            graphicsContext.SetClipArea(Rectangle(
+                DESCRIPTION_PREVIEW_X,
+                _position.y + DESCRIPTION_PREVIEW_Y,
+                DESCRIPTION_PREVIEW_WIDTH,
+                DESCRIPTION_PREVIEW_HEIGHT));
+            _descriptionPreviewLabel.Draw(graphicsContext);
+            graphicsContext.SetClipArea(GetBounds());
         }
         if (showDescriptionMode)
         {
@@ -754,6 +728,7 @@ void CheatsBottomSheetView::ExitDescriptionMode(FocusManager& focusManager)
     _isDescriptionMode = false;
     _descriptionLabel.SetText(u"");
     UpdateTitle();
+    UpdateDescriptionPreview();
 
     focusManager.Unfocus();
     UpdateCheatList(_descriptionModeSelectedIndex);
@@ -789,6 +764,12 @@ void CheatsBottomSheetView::UpdateCheatList(int initialSelectedIndex)
 
 void CheatsBottomSheetView::UpdateTotalC()
 {
+    if (_viewModel->GetState() == CheatsViewModel::State::Loading)
+    {
+        _totalCLabel.SetText(u"");
+        return;
+    }
+
     u32 romActive = 0;
     u32 romTotal = 0;
     _viewModel->GetRomCheatStats(romActive, romTotal);
@@ -805,6 +786,205 @@ void CheatsBottomSheetView::UpdateTotalC()
         mini_snprintf(totalCBuffer, sizeof(totalCBuffer), "%lu/%lu             %lu/%lu", romActive, romTotal, currentActive, currentTotal);
     }
     _totalCLabel.SetText(totalCBuffer);
+}
+
+void CheatsBottomSheetView::UpdateDescriptionPreview()
+{
+    if (_isDescriptionMode || _viewModel->GetState() != CheatsViewModel::State::DisplayCheats)
+    {
+        if (_descriptionPreviewVisible)
+        {
+            _descriptionPreviewLabel.SetText(u"");
+            _descriptionPreviewVisible = false;
+        }
+        _descriptionPreviewBaseText[0] = 0;
+        ResetDescriptionPreviewScroll();
+        _descriptionPreviewSelectedIndex = -1;
+        _descriptionPreviewSelectedOnlyMode = false;
+        _descriptionPreviewCategory = nullptr;
+        _descriptionPreviewSource = nullptr;
+        return;
+    }
+
+    const int selectedIndex = _cheatListRecycler->GetSelectedItem();
+    const bool selectedOnlyMode = _viewModel->GetIsSelectedOnlyMode();
+    const CheatEntry* currentCategory = _viewModel->GetCurrentCheatCategory();
+
+    const char* selectedName = nullptr;
+    const char* selectedDescription = nullptr;
+    if (!TryGetSelectedItemNameAndDescription(selectedName, selectedDescription))
+    {
+        if (_descriptionPreviewVisible)
+        {
+            _descriptionPreviewLabel.SetText(u"");
+            _descriptionPreviewVisible = false;
+        }
+        _descriptionPreviewBaseText[0] = 0;
+        ResetDescriptionPreviewScroll();
+        _descriptionPreviewSelectedIndex = selectedIndex;
+        _descriptionPreviewSelectedOnlyMode = selectedOnlyMode;
+        _descriptionPreviewCategory = currentCategory;
+        _descriptionPreviewSource = nullptr;
+        return;
+    }
+
+    if (_descriptionPreviewVisible
+        && _descriptionPreviewSelectedIndex == selectedIndex
+        && _descriptionPreviewSelectedOnlyMode == selectedOnlyMode
+        && _descriptionPreviewCategory == currentCategory
+        && _descriptionPreviewSource == selectedDescription)
+    {
+        return;
+    }
+
+    BuildSingleLineDescriptionText(selectedDescription, _descriptionPreviewBaseText, sizeof(_descriptionPreviewBaseText));
+    if (_descriptionPreviewBaseText[0] == '\0')
+    {
+        _descriptionPreviewLabel.SetText(u"");
+        _descriptionPreviewVisible = false;
+        ResetDescriptionPreviewScroll();
+        _descriptionPreviewSelectedIndex = selectedIndex;
+        _descriptionPreviewSelectedOnlyMode = selectedOnlyMode;
+        _descriptionPreviewCategory = currentCategory;
+        _descriptionPreviewSource = selectedDescription;
+        return;
+    }
+
+    _descriptionPreviewLabel.SetText(_descriptionPreviewBaseText);
+    ResetDescriptionPreviewScroll();
+    _descriptionPreviewVisible = true;
+    _descriptionPreviewSelectedIndex = selectedIndex;
+    _descriptionPreviewSelectedOnlyMode = selectedOnlyMode;
+    _descriptionPreviewCategory = currentCategory;
+    _descriptionPreviewSource = selectedDescription;
+}
+
+void CheatsBottomSheetView::BuildSingleLineDescriptionText(const char* description, char* outBuffer, u32 outBufferSize) const
+{
+    if (outBufferSize == 0)
+    {
+        return;
+    }
+
+    outBuffer[0] = 0;
+    if (description == nullptr || description[0] == '\0')
+    {
+        return;
+    }
+
+    u32 outLen = 0;
+    bool previousWasSpace = true;
+    for (u32 i = 0; description[i] != '\0' && outLen + 1 < outBufferSize; i++)
+    {
+        char c = description[i];
+        const bool isWhitespace = c == '\r' || c == '\n' || c == '\t' || c == ' ';
+        if (isWhitespace)
+        {
+            if (!previousWasSpace)
+            {
+                outBuffer[outLen++] = ' ';
+                previousWasSpace = true;
+            }
+            continue;
+        }
+
+        outBuffer[outLen++] = c;
+        previousWasSpace = false;
+    }
+
+    while (outLen > 0 && outBuffer[outLen - 1] == ' ')
+    {
+        outLen--;
+    }
+
+    outBuffer[outLen] = '\0';
+}
+
+void CheatsBottomSheetView::ResetDescriptionPreviewScroll()
+{
+    _descriptionPreviewScrollPrepared = false;
+    _descriptionPreviewScrollCycleQ8 = 0;
+    _descriptionPreviewScrollOffsetQ8 = 0;
+    _descriptionPreviewScrollPauseFrames = DESCRIPTION_SCROLL_START_PAUSE_FRAMES;
+    _descriptionPreviewScrollPhase = TitleScrollPhase::PauseAtStart;
+    _descriptionPreviewLabel.SetTextOffsetX(0);
+}
+
+void CheatsBottomSheetView::PrepareDescriptionPreviewScrollIfNeeded(int availableWidth)
+{
+    if (_descriptionPreviewScrollPrepared)
+    {
+        return;
+    }
+
+    _descriptionPreviewScrollPrepared = true;
+    _descriptionPreviewScrollCycleQ8 = 0;
+    _descriptionPreviewLabel.SetText(_descriptionPreviewBaseText);
+
+    char16_t baseText16[384];
+    StringUtil::Copy(baseText16, _descriptionPreviewBaseText, sizeof(baseText16) / sizeof(baseText16[0]));
+
+    u32 baseWidth = 0;
+    u32 baseHeight = 0;
+    nft2_measureString(_fontRepository->GetFont(FontType::Medium7_5), baseText16, baseWidth, baseHeight);
+    if ((int)baseWidth <= availableWidth)
+    {
+        return;
+    }
+
+    char16_t separator16[8];
+    StringUtil::Copy(separator16, DESCRIPTION_SCROLL_SEPARATOR, sizeof(separator16) / sizeof(separator16[0]));
+    u32 separatorWidth = 0;
+    u32 separatorHeight = 0;
+    nft2_measureString(_fontRepository->GetFont(FontType::Medium7_5), separator16, separatorWidth, separatorHeight);
+
+    char scrollerText[512];
+    scrollerText[0] = 0;
+    strlcat(scrollerText, _descriptionPreviewBaseText, sizeof(scrollerText));
+    strlcat(scrollerText, DESCRIPTION_SCROLL_SEPARATOR, sizeof(scrollerText));
+    strlcat(scrollerText, _descriptionPreviewBaseText, sizeof(scrollerText));
+    strlcat(scrollerText, DESCRIPTION_SCROLL_SEPARATOR, sizeof(scrollerText));
+    strlcat(scrollerText, _descriptionPreviewBaseText, sizeof(scrollerText));
+    _descriptionPreviewLabel.SetText(scrollerText);
+
+    _descriptionPreviewScrollCycleQ8 = ((int)baseWidth + (int)separatorWidth) << 8;
+}
+
+void CheatsBottomSheetView::UpdateDescriptionPreviewScroll(int availableWidth)
+{
+    PrepareDescriptionPreviewScrollIfNeeded(availableWidth);
+    if (_descriptionPreviewScrollCycleQ8 <= 0)
+    {
+        if (_descriptionPreviewScrollOffsetQ8 != 0)
+        {
+            _descriptionPreviewLabel.SetTextOffsetX(0);
+            _descriptionPreviewScrollOffsetQ8 = 0;
+        }
+        return;
+    }
+
+    if (_descriptionPreviewScrollPhase == TitleScrollPhase::PauseAtStart)
+    {
+        if (_descriptionPreviewScrollPauseFrames > 0)
+        {
+            _descriptionPreviewScrollPauseFrames--;
+            return;
+        }
+
+        _descriptionPreviewScrollPhase = TitleScrollPhase::Scrolling;
+    }
+
+    _descriptionPreviewScrollOffsetQ8 += DESCRIPTION_SCROLL_SPEED_Q8;
+    if (_descriptionPreviewScrollOffsetQ8 >= _descriptionPreviewScrollCycleQ8)
+    {
+        _descriptionPreviewScrollOffsetQ8 = 0;
+        _descriptionPreviewLabel.SetTextOffsetX(0);
+        _descriptionPreviewScrollPhase = TitleScrollPhase::PauseAtStart;
+        _descriptionPreviewScrollPauseFrames = DESCRIPTION_SCROLL_CYCLE_PAUSE_FRAMES;
+        return;
+    }
+
+    _descriptionPreviewLabel.SetTextOffsetX(-(_descriptionPreviewScrollOffsetQ8 >> 8));
 }
 
 void CheatsBottomSheetView::ResetTitleScroll()
@@ -902,9 +1082,6 @@ void CheatsBottomSheetView::UpdateTitle()
 
     if (_isDescriptionMode)
     {
-        _titleHasPrefix = false;
-        _titlePrefixPixelWidth = 0;
-        _titlePrefixLabel.SetText(u"");
         StringUtil::Copy(_titleBaseText, _descriptionModeTitle, sizeof(_titleBaseText));
         ResetTitleScroll();
         return;
@@ -912,9 +1089,6 @@ void CheatsBottomSheetView::UpdateTitle()
 
     if (_viewModel->GetIsSelectedOnlyMode())
     {
-        _titleHasPrefix = false;
-        _titlePrefixPixelWidth = 0;
-        _titlePrefixLabel.SetText(u"");
         if (selectedCheatsText && selectedCheatsText[0] != 0)
         {
             _titleLabel.SetText(selectedCheatsText);
@@ -936,16 +1110,10 @@ void CheatsBottomSheetView::UpdateTitle()
     auto folderName = _viewModel->GetCurrentFolderName();
     if (folderName != nullptr && folderName[0] != '\0')
     {
-        _titleHasPrefix = false;
-        _titlePrefixPixelWidth = 0;
-        _titlePrefixLabel.SetText(u"");
         StringUtil::Copy(_titleBaseText, folderName, sizeof(_titleBaseText));
     }
     else
     {
-        _titleHasPrefix = false;
-        _titlePrefixPixelWidth = 0;
-        _titlePrefixLabel.SetText(u"");
         if (cheatsText && cheatsText[0] != 0)
         {
             _titleLabel.SetText(cheatsText);

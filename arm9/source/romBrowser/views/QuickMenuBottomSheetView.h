@@ -16,7 +16,7 @@ public:
         IRomBrowserController* romBrowserController,
         const MaterialColorScheme* materialColorScheme,
         const IFontRepository* fontRepository,
-        bool hasSelectedRom, bool isNdsRom);
+        bool hasSelectedRom, bool isNdsRom, bool showSlot2);
 
     void SetGraphics(const ChipView::VramToken& chipVramToken);
 
@@ -55,6 +55,7 @@ private:
 
     enum class MenuItem
     {
+        Slot2Cartridge,
         GameDetails,
         Cheats,
         DisplaySettings,
@@ -63,7 +64,7 @@ private:
         Count
     };
 
-    static constexpr int kMaxChips = 5;
+    static constexpr int kMaxChips = 6;
 
     IRomBrowserController* _romBrowserController;
     const MaterialColorScheme* _materialColorScheme;

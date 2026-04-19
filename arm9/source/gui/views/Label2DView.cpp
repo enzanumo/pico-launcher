@@ -31,13 +31,33 @@ void Label2DView::Draw(GraphicsContext& graphicsContext)
 
     u32 hCellCount = _actualWidth >> 5;
     u32 vCellCount = _actualHeight >> 4;
-    u32 cellCount = hCellCount * vCellCount;
-    auto oams = graphicsContext.GetOamManager().AllocOams(cellCount);
     int xOffset = _position.x;
     if (_hAlign == Alignment::Center)
         xOffset += ((int)_width - (int)_stringWidth) / 2;
     else if (_hAlign == Alignment::End)
         xOffset += (int)_width - (int)_stringWidth;
+
+    bool hasVisibleCell = false;
+    for (u32 y = 0; y < vCellCount && !hasVisibleCell; y++)
+    {
+        for (u32 x = 0; x < hCellCount; x++)
+        {
+            Rectangle cellBounds(
+                xOffset + x * 32,
+                _position.y + y * 16,
+                32,
+                16);
+            if (graphicsContext.IsOamVisible(cellBounds))
+            {
+                hasVisibleCell = true;
+                break;
+            }
+        }
+    }
+
+    if (!hasVisibleCell)
+        return;
+
     u32 paletteRow = graphicsContext.GetPaletteManager().AllocRow(
         GradientPalette(_backgroundColor, _foregroundColor), _position.y, _position.y + _height);
     u32 i = 0;
@@ -45,13 +65,25 @@ void Label2DView::Draw(GraphicsContext& graphicsContext)
     {
         for (u32 x = 0; x < hCellCount; x++)
         {
+            Rectangle cellBounds(
+                xOffset + x * 32,
+                _position.y + y * 16,
+                32,
+                16);
+            if (!graphicsContext.IsOamVisible(cellBounds))
+            {
+                i++;
+                continue;
+            }
+
+            auto oam = graphicsContext.GetOamManager().AllocOams(1);
             OamBuilder::OamWithSize<32, 16>(
-                    xOffset + x * 32,
-                    _position.y + y * 16,
+                    cellBounds.GetX(),
+                    cellBounds.GetY(),
                     (_vramOffset + i * 256) >> 7)
                 .WithPalette16(paletteRow)
                 .WithPriority(graphicsContext.GetPriority())
-                .Build(oams[i]);
+                .Build(oam[0]);
             i++;
         }
     }

@@ -41,6 +41,9 @@ public:
     /// @brief Returns whether drag/scrim dismiss gestures are allowed.
     virtual bool AllowDismissGestures() const { return true; }
 
+    /// @brief Returns the target Y position when the dialog is fully visible.
+    virtual int GetTargetVisibleY() const { return 0; }
+
     /// @brief Handles a touch event forwarded from the DialogPresenter
     ///        when the user taps inside the dialog area.
     /// @param event The touch event.

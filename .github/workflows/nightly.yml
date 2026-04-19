@@ -11,6 +11,13 @@ on:
       - 'README.md'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-prerelease-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pico_launcher:
     runs-on: ubuntu-latest
@@ -20,14 +27,99 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           submodules: true
       - name: Run build script
         run: |
           make
-      - name: Publish build to GH Actions
-        uses: actions/upload-artifact@v4
+      - name: Prepare prerelease asset
+        run: |
+          cp LAUNCHER.nds _picoboot.nds
+      - name: Read commit message
+        if: github.event_name != 'pull_request'
+        id: commit_message
+        uses: actions/github-script@v7
         with:
-          path: |
-            _pico/
-            LAUNCHER.nds
-          name: Pico_Launcher
+          script: |
+            const { owner, repo } = context.repo;
+            const { data } = await github.rest.repos.getCommit({
+              owner,
+              repo,
+              ref: context.sha,
+            });
+
+            core.setOutput('body', data.commit.message);
+      - name: Remove previous prereleases and move nightly tag
+        if: github.event_name != 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const targetSha = context.sha;
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+
+            for (const release of releases) {
+              if (!release.prerelease) {
+                continue;
+              }
+
+              core.info(`Deleting prerelease ${release.tag_name}`);
+              await github.rest.repos.deleteRelease({
+                owner,
+                repo,
+                release_id: release.id,
+              });
+
+              try {
+                await github.rest.git.deleteRef({
+                  owner,
+                  repo,
+                  ref: `tags/${release.tag_name}`,
+                });
+              } catch (error) {
+                if (error.status === 404 || error.status === 422) {
+                  core.warning(`Tag ${release.tag_name} was already missing.`);
+                  continue;
+                }
+
+                throw error;
+              }
+            }
+
+            try {
+              await github.rest.git.createRef({
+                owner,
+                repo,
+                ref: 'refs/tags/nightly',
+                sha: targetSha,
+              });
+            } catch (error) {
+              if (error.status !== 422) {
+                throw error;
+              }
+
+              await github.rest.git.updateRef({
+                owner,
+                repo,
+                ref: 'tags/nightly',
+                sha: targetSha,
+                force: true,
+              });
+            }
+      - name: Publish nightly prerelease
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Nightly prerelease
+          body: |
+            ${{ steps.commit_message.outputs.body }}
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            _picoboot.nds

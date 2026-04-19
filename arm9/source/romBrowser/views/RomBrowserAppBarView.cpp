@@ -4,6 +4,7 @@
 #include "gui/VramContext.h"
 #include "gui/input/TouchEvent.h"
 #include "backIcon.h"
+#include "gamesIcon.h"
 #include "settingsIcon.h"
 #include "heartIcon.h"
 #include "hGridIcon.h"
@@ -14,6 +15,8 @@
 #include "sortNameDescendingIcon.h"
 #include "gui/IVramManager.h"
 #include "../DisplayMode/RomBrowserDisplayMode.h"
+#include "slot2/GbaSlot2Header.h"
+#include "core/Environment.h"
 #include "RomBrowserAppBarView.h"
 #include "gui/input/InputKey.h"
 #include "gui/input/InputProvider.h"
@@ -23,13 +26,18 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     const IRomBrowserViewFactory* romBrowserViewFactory)
     : _viewModel(viewModel)
 {
-    _appBarView = displayMode.CreateAppBarView(romBrowserViewFactory, 1, 4);
+    _appBarView = displayMode.CreateAppBarView(romBrowserViewFactory, 2, 4);
     _appBarView->SetParent(this);
+    _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, false);
 
     _appBarView->SetButtonAction(APP_BAR_BUTTON_BACK, [] (IconButtonView* sender, void* arg)
     {
         ((RomBrowserAppBarViewModel*)arg)->NavigateUp();
     }, _viewModel);
+    _appBarView->SetButtonAction(APP_BAR_BUTTON_SLOT2, [] (IconButtonView* sender, void* arg)
+    {
+        ((RomBrowserAppBarView*)arg)->TryLaunchInsertedSlot2GbaCartridge();
+    }, this);
     _appBarView->SetButtonAction(APP_BAR_BUTTON_DISPLAY_SETTINGS, [] (IconButtonView* sender, void* arg)
     {
         ((RomBrowserAppBarViewModel*)arg)->ShowDisplaySettings();
@@ -80,6 +88,11 @@ void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
         u32 heartIconVramOffset = objVramManager->Alloc(heartIconTilesLen);
         dma_ntrCopy32(3, heartIconTiles, objVramManager->GetVramAddress(heartIconVramOffset), heartIconTilesLen);
         _appBarView->SetButtonIcon(APP_BAR_BUTTON_FAVORITES, heartIconVramOffset);
+
+        const u32 slot2IconVramOffset = objVramManager->Alloc(gamesIconTilesLen);
+        dma_ntrCopy32(3, gamesIconTiles,
+            objVramManager->GetVramAddress(slot2IconVramOffset), gamesIconTilesLen);
+        _appBarView->SetButtonIcon(APP_BAR_BUTTON_SLOT2, slot2IconVramOffset);
 
         _sortIconNameAscendingVramOffset = objVramManager->Alloc(sortNameAscendingIconTilesLen);
         dma_ntrCopy32(3, sortNameAscendingIconTiles,
@@ -158,6 +171,17 @@ void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
 
 void RomBrowserAppBarView::Update()
 {
+    if (Environment::IsDsiMode())
+    {
+        _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, false);
+    }
+    else
+    {
+        GbaSlot2HeaderInfo slot2Header;
+        ReadGbaSlot2HeaderInfo(slot2Header);
+        _appBarView->SetButtonVisible(APP_BAR_BUTTON_SLOT2, slot2Header.present);
+    }
+
     _appBarView->SetButtonState(APP_BAR_BUTTON_FAVORITES,
         _viewModel->IsFavoritesViewActive()
             ? IconButtonView::State::ToggleSelected
@@ -208,6 +232,19 @@ void RomBrowserAppBarView::VBlank()
     _appBarView->VBlank();
 }
 
+void RomBrowserAppBarView::TryLaunchInsertedSlot2GbaCartridge()
+{
+    if (Environment::IsDsiMode())
+        return;
+
+    GbaSlot2HeaderInfo slot2Header;
+    ReadGbaSlot2HeaderInfo(slot2Header);
+    if (!slot2Header.present)
+        return;
+
+    _viewModel->LaunchSlot2GbaCartridge();
+}
+
 View* RomBrowserAppBarView::MoveFocus(View* currentFocus, FocusMoveDirection direction, View* source)
 {
     if (currentFocus == nullptr)
@@ -245,8 +282,7 @@ bool RomBrowserAppBarView::HandleTouch(const TouchEvent& event, FocusManager& fo
 
     if (inBounds || startedInBounds)
     {
-        _appBarView->HandleTouch(event, focusManager);
-        return true;
+        return _appBarView->HandleTouch(event, focusManager);
     }
     return false;
 }
